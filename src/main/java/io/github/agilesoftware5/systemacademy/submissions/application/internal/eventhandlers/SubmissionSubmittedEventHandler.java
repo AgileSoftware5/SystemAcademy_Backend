@@ -7,7 +7,8 @@ import io.github.agilesoftware5.systemacademy.submissions.domain.repositories.Su
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.event.EventListener;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 
@@ -31,8 +32,14 @@ public class SubmissionSubmittedEventHandler {
         this.answerGrader = answerGrader;
     }
 
+    /**
+     * AFTER_COMMIT: el evento se publica dentro de la transacción que guarda la entrega como SUBMITTED. Sin esperar al
+     * commit, este hilo podía leer la entrega todavía en IN_PROGRESS y, al guardar la primera calificación, devolverla a
+     * IN_PROGRESS (el alumno veía su examen como no enviado). Se vio en la regresión del 29 de nov (fase 2 a 4).
+     * fallbackExecution: si alguien guarda sin transacción, el evento se atiende igual.
+     */
     @Async("gradingExecutor")
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(SubmissionSubmittedEvent event) {
         var submission = submissionRepository.findById(event.submissionId()).orElse(null);
         if (submission == null) {

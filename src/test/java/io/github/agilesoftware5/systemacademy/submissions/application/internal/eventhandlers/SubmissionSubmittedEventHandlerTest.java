@@ -72,4 +72,21 @@ class SubmissionSubmittedEventHandlerTest {
                 .on(new SubmissionSubmittedEvent(UUID.randomUUID(), UUID.randomUUID())));
         assertEquals(0, engineCalls.get());
     }
+
+    /**
+     * Regresión (29 nov): el evento se publica dentro de la transacción que guarda la entrega como SUBMITTED. Si el
+     * listener corre antes del commit, lee la entrega en IN_PROGRESS y al guardar la primera calificación la devuelve a
+     * IN_PROGRESS. Debe atenderse solo después del commit.
+     */
+    @Test
+    void gradingStartsOnlyAfterTheSubmissionTransactionCommits() throws NoSuchMethodException {
+        var method = SubmissionSubmittedEventHandler.class.getMethod("on", SubmissionSubmittedEvent.class);
+
+        var listener = method.getAnnotation(org.springframework.transaction.event.TransactionalEventListener.class);
+
+        assertNotNull(listener, "debe ser un @TransactionalEventListener, no un @EventListener");
+        assertEquals(org.springframework.transaction.event.TransactionPhase.AFTER_COMMIT, listener.phase());
+        assertTrue(listener.fallbackExecution(), "sin transacción activa el evento igual se atiende");
+        assertNull(method.getAnnotation(org.springframework.context.event.EventListener.class));
+    }
 }
