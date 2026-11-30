@@ -3,6 +3,7 @@ package io.github.agilesoftware5.systemacademy.submissions.interfaces.rest.trans
 import io.github.agilesoftware5.systemacademy.submissions.domain.model.aggregates.Submission;
 import io.github.agilesoftware5.systemacademy.submissions.domain.model.entities.Answer;
 import io.github.agilesoftware5.systemacademy.submissions.domain.model.entities.CriterionResult;
+import io.github.agilesoftware5.systemacademy.submissions.domain.model.valueobjects.ScoreRules;
 import io.github.agilesoftware5.systemacademy.submissions.interfaces.rest.resources.AnswerResource;
 import io.github.agilesoftware5.systemacademy.submissions.interfaces.rest.resources.CriterionResultResource;
 import io.github.agilesoftware5.systemacademy.submissions.interfaces.rest.resources.SubmissionResource;
@@ -23,6 +24,8 @@ public final class SubmissionResourceFromDomainAssembler {
                 .map(answer -> toResource(answer, visibility))
                 .toList();
 
+        // El porcentaje es parte de la calificación: el alumno solo lo ve cuando el docente publica los resultados.
+        Double score = visibility == GradingVisibility.HIDDEN ? null : submission.scorePercent();
         return new SubmissionResource(
                 submission.getId(),
                 submission.getAssessmentId(),
@@ -30,6 +33,8 @@ public final class SubmissionResourceFromDomainAssembler {
                 submission.getStatus(),
                 submission.getStartedAt(),
                 submission.getSubmittedAt(),
+                score,
+                score == null ? null : ScoreRules.passes(score),
                 answers
         );
     }
@@ -47,6 +52,8 @@ public final class SubmissionResourceFromDomainAssembler {
                     answer.getAiGeneralFeedback(),
                     answer.getAiModel(),
                     answer.getErrorMessage(),
+                    answer.scorePercent(),
+                    improvementFor(answer),
                     answer.getReviewedBy(),
                     answer.getCriterionResults().stream()
                             .map(SubmissionResourceFromDomainAssembler::toFullResource)
@@ -60,6 +67,8 @@ public final class SubmissionResourceFromDomainAssembler {
                     answer.getAiGeneralFeedback(),
                     null,
                     null,
+                    answer.scorePercent(),
+                    improvementFor(answer),
                     null,
                     answer.getCriterionResults().stream()
                             .map(SubmissionResourceFromDomainAssembler::toReleasedResource)
@@ -74,9 +83,17 @@ public final class SubmissionResourceFromDomainAssembler {
                     null,
                     null,
                     null,
+                    null,
+                    null,
                     List.of()
             );
         };
+    }
+
+    /** El consejo de mejora solo aplica mientras el acierto siga bajo el umbral (el docente puede haberlo corregido). */
+    private static String improvementFor(Answer answer) {
+        Double score = answer.scorePercent();
+        return score != null && !ScoreRules.passes(score) ? answer.getImprovementFeedback() : null;
     }
 
     private static CriterionResultResource toFullResource(

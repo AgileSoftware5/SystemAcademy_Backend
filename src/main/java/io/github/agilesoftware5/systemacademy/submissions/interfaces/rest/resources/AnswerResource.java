@@ -13,6 +13,8 @@ public record AnswerResource(
         String aiGeneralFeedback,
         String aiModel,
         String errorMessage,
+        Double scorePercent,
+        String improvementFeedback,
         UUID reviewedBy,
         List<CriterionResultResource> criterionResults
 ) {

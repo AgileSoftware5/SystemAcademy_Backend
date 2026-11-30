@@ -13,6 +13,8 @@ public record SubmissionResource(
         SubmissionStatus status,
         OffsetDateTime startedAt,
         OffsetDateTime submittedAt,
+        Double scorePercent,
+        Boolean passed,
         List<AnswerResource> answers
 ) {
 }

@@ -51,6 +51,7 @@ public final class SubmissionAssembler {
                 entity.getAiGeneralFeedback(),
                 entity.getAiModel(),
                 entity.getErrorMessage(),
+                entity.getImprovementFeedback(),
                 entity.getReviewedBy(),
                 entity.getReviewedAt(),
                 entity.getUpdatedAt(),
@@ -112,6 +113,7 @@ public final class SubmissionAssembler {
                 answer.getAiGeneralFeedback(),
                 answer.getAiModel(),
                 answer.getErrorMessage(),
+                answer.getImprovementFeedback(),
                 answer.getReviewedBy(),
                 answer.getReviewedAt(),
                 answer.getUpdatedAt()
