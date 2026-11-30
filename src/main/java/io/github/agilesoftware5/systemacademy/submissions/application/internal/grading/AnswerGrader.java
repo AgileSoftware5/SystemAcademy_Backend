@@ -129,6 +129,10 @@ public class AnswerGrader {
                     gradingResult.model()
             );
 
+            // BE-12: el consejo se pide antes de guardar para que el alumno y el docente nunca vean una respuesta
+            // calificada que todavía no lleva su consejo (se guarda todo junto, con una sola escritura).
+            attachImprovementIfBelowThreshold(answer, input);
+
             var savedSubmission = submissionRepository.save(submission);
 
             long elapsed = System.currentTimeMillis() - startedAt;
@@ -137,7 +141,7 @@ public class AnswerGrader {
             meters.counter("grading.answers", "result", "completed").increment();
             meters.timer("grading.answer.duration").record(java.time.Duration.ofMillis(elapsed));
 
-            return Result.success(addImprovementIfBelowThreshold(savedSubmission, answerId, input));
+            return Result.success(savedSubmission);
 
         } catch (Exception e) {
 
@@ -154,21 +158,17 @@ public class AnswerGrader {
     }
 
     /**
-     * BE-12: si el acierto quedó bajo el umbral, pide a la IA un consejo de mejora y lo guarda. Es un extra: si falla,
-     * la calificación ya guardada sigue siendo válida y la respuesta simplemente no lleva consejo.
+     * BE-12: si el acierto quedó bajo el umbral, pide a la IA un consejo de mejora y lo adjunta a la respuesta.
+     * Es un extra: si falla, la calificación sigue siendo válida y la respuesta simplemente no lleva consejo.
      */
-    private Submission addImprovementIfBelowThreshold(Submission saved, UUID answerId, QuestionGradingInput input) {
+    private void attachImprovementIfBelowThreshold(Answer answer, QuestionGradingInput input) {
         if (improvementEngine == null) {
-            return saved;
+            return;
         }
         try {
-            Answer answer = saved.getAnswers().stream()
-                    .filter(existing -> existing.getId().equals(answerId))
-                    .findFirst()
-                    .orElseThrow();
             Double score = answer.scorePercent();
             if (score == null || ScoreRules.passes(score)) {
-                return saved;
+                return;
             }
             Map<UUID, String> descriptions = new HashMap<>();
             input.criteria().forEach(c -> descriptions.put(c.rubricCriterionId(), c.description()));
@@ -182,11 +182,9 @@ public class AnswerGrader {
                     input.questionStem(), input.modelAnswer(), answer.getAnswerText(), score, criteria));
             answer.attachImprovementFeedback(advice);
             meters.counter("grading.improvement", "result", "generated").increment();
-            return submissionRepository.save(saved);
         } catch (Exception e) {
             meters.counter("grading.improvement", "result", "failed").increment();
-            log.warn("no se pudo generar el consejo de mejora answerId={}: {}", answerId, e.getMessage());
-            return saved;
+            log.warn("no se pudo generar el consejo de mejora answerId={}: {}", answer.getId(), e.getMessage());
         }
     }
 
