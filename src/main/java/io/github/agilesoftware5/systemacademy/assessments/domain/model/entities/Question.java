@@ -1,5 +1,6 @@
 package io.github.agilesoftware5.systemacademy.assessments.domain.model.entities;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -18,18 +19,26 @@ public class Question {
     private final String modelAnswer;
     private final String explanation;
     private final List<RubricCriterion> criteria;
+    /** Puntaje de la pregunta sobre el total de la evaluación; null en evaluaciones anteriores a los puntajes. */
+    private final BigDecimal points;
 
-    private Question(UUID id, int position, String stem, String modelAnswer, String explanation, List<RubricCriterion> criteria) {
+    private Question(UUID id, int position, String stem, String modelAnswer, String explanation, List<RubricCriterion> criteria, BigDecimal points) {
         this.id = id;
         this.position = position;
         this.stem = stem;
         this.modelAnswer = modelAnswer;
         this.explanation = explanation;
         this.criteria = criteria;
+        this.points = points;
     }
 
     /** Alta de pregunta abierta: exige al menos un criterio, si no el motor de IA no tiene contra qué comparar. */
     public static Question openQuestion(int position, String stem, String modelAnswer, String explanation, List<String> criteriaDescriptions) {
+        return openQuestion(position, stem, modelAnswer, explanation, criteriaDescriptions, null);
+    }
+
+    public static Question openQuestion(int position, String stem, String modelAnswer, String explanation, List<String> criteriaDescriptions, BigDecimal points) {
+        validatePoints(points);
         validateStem(stem);
         validateModelAnswer(modelAnswer);
         if (criteriaDescriptions == null || criteriaDescriptions.isEmpty()) {
@@ -40,7 +49,7 @@ public class Question {
         for (String description : criteriaDescriptions) {
             criteria.add(RubricCriterion.create(criterionPosition++, description));
         }
-        return new Question(UUID.randomUUID(), position, stem, modelAnswer, explanation, criteria);
+        return new Question(UUID.randomUUID(), position, stem, modelAnswer, explanation, criteria, points);
     }
 
     /**
@@ -52,7 +61,17 @@ public class Question {
             String modelAnswer,
             String explanation,
             List<String> criteriaDescriptions) {
+        return updateContent(stem, modelAnswer, explanation, criteriaDescriptions, this.points);
+    }
 
+    public Question updateContent(
+            String stem,
+            String modelAnswer,
+            String explanation,
+            List<String> criteriaDescriptions,
+            BigDecimal points) {
+
+        validatePoints(points);
         validateStem(stem);
         validateModelAnswer(modelAnswer);
 
@@ -74,7 +93,8 @@ public class Question {
                 stem,
                 modelAnswer,
                 explanation,
-                criteria
+                criteria,
+                points
         );
     }
 
@@ -94,12 +114,26 @@ public class Question {
                 this.stem,
                 this.modelAnswer,
                 this.explanation,
-                new ArrayList<>(this.criteria)
+                new ArrayList<>(this.criteria),
+                this.points
         );
     }
 
     public static Question fromPersistence(UUID id, int position, String stem, String modelAnswer, String explanation, List<RubricCriterion> criteria) {
-        return new Question(id, position, stem, modelAnswer, explanation, new ArrayList<>(criteria));
+        return fromPersistence(id, position, stem, modelAnswer, explanation, criteria, null);
+    }
+
+    public static Question fromPersistence(UUID id, int position, String stem, String modelAnswer, String explanation, List<RubricCriterion> criteria, BigDecimal points) {
+        return new Question(id, position, stem, modelAnswer, explanation, new ArrayList<>(criteria), points);
+    }
+
+    private static void validatePoints(BigDecimal points) {
+        if (points != null && points.signum() <= 0) {
+            throw new IllegalArgumentException("el puntaje de la pregunta debe ser mayor que 0");
+        }
+        if (points != null && points.scale() > 2 && points.stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("el puntaje admite como máximo 2 decimales");
+        }
     }
 
     private static void validateStem(String stem) {
@@ -132,6 +166,10 @@ public class Question {
 
     public String getExplanation() {
         return explanation;
+    }
+
+    public BigDecimal getPoints() {
+        return points;
     }
 
     public List<RubricCriterion> getCriteria() {

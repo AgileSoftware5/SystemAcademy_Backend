@@ -13,6 +13,8 @@ public record CourseResource(
         String enrollmentCode,
         String status,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        UUID institutionId,
+        String subject
 ) {
 }

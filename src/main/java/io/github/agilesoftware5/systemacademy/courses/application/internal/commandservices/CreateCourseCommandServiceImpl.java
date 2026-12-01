@@ -42,7 +42,7 @@ public class CreateCourseCommandServiceImpl implements CreateCourseCommandServic
 
         try {
             var course = Course.create(command.instructorId(), command.createdBy(), command.code(),
-                    command.name(), command.description(), enrollmentCode);
+                    command.name(), command.description(), enrollmentCode, command.institutionId(), command.subject());
             var saved = courseRepository.save(course);
             log.info("curso creado id={} code={} instructorId={}", saved.getId(), saved.getCode(), saved.getInstructorId());
             return Result.success(saved);

@@ -4,13 +4,14 @@ import io.github.agilesoftware5.systemacademy.courses.domain.model.valueobjects.
 
 import java.util.Objects;
 import java.util.UUID;
+import io.github.agilesoftware5.systemacademy.courses.domain.model.valueobjects.Subject;
 import java.time.Instant;
 
 /** Aggregate root de un curso. El docente dueño lo crea y define su código de matrícula. */
 public class Course {
 
     private final UUID id;
-    private final UUID instructorId;
+    private UUID instructorId;
     private final UUID createdBy;
     private final String code;
     private final String name;
@@ -19,10 +20,13 @@ public class Course {
     private CourseStatus status;
     private final Instant createdAt;
     private final Instant updatedAt;
+    /** Institución dueña del curso (null en cursos creados directamente por un docente). */
+    private final UUID institutionId;
+    private final Subject subject;
 
     private Course(UUID id, UUID instructorId, UUID createdBy, String code, String name,
                     String description, String enrollmentCode, CourseStatus status, Instant createdAt,
-                   Instant updatedAt) {
+                   Instant updatedAt, UUID institutionId, Subject subject) {
         this.id = id;
         this.instructorId = instructorId;
         this.createdBy = createdBy;
@@ -33,25 +37,46 @@ public class Course {
         this.status = status;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
+        this.institutionId = institutionId;
+        this.subject = subject;
     }
 
     /** Alta de un curso nuevo: siempre nace ACTIVE. El enrollmentCode ya viene generado y validado como único. */
     public static Course create(UUID instructorId, UUID createdBy, String code, String name,
                                  String description, String enrollmentCode) {
+        return create(instructorId, createdBy, code, name, description, enrollmentCode, null, null);
+    }
+
+    /** Alta de un curso de una institución: lleva la materia y la institución dueña. */
+    public static Course create(UUID instructorId, UUID createdBy, String code, String name,
+                                 String description, String enrollmentCode, UUID institutionId, Subject subject) {
         Objects.requireNonNull(instructorId, "instructorId no puede ser null");
         Objects.requireNonNull(createdBy, "createdBy no puede ser null");
         validateCode(code);
         validateName(name);
         Objects.requireNonNull(enrollmentCode, "enrollmentCode no puede ser null");
-        return new Course(UUID.randomUUID(), instructorId, createdBy, code, name, description, enrollmentCode, CourseStatus.ACTIVE, null, null);
+        return new Course(UUID.randomUUID(), instructorId, createdBy, code, name, description, enrollmentCode, CourseStatus.ACTIVE, null, null, institutionId, subject);
     }
 
     /** Reconstrucción desde persistencia: no revalida invariantes de negocio, ya son datos confiables. */
     public static Course fromPersistence(UUID id, UUID instructorId, UUID createdBy, String code, String name,
                                           String description, String enrollmentCode, CourseStatus status, Instant createdAt,
                                          Instant updatedAt) {
+        return fromPersistence(id, instructorId, createdBy, code, name, description, enrollmentCode, status, createdAt,
+                updatedAt, null, null);
+    }
+
+    public static Course fromPersistence(UUID id, UUID instructorId, UUID createdBy, String code, String name,
+                                          String description, String enrollmentCode, CourseStatus status, Instant createdAt,
+                                         Instant updatedAt, UUID institutionId, Subject subject) {
         return new Course(id, instructorId, createdBy, code, name, description, enrollmentCode, status, createdAt,
-                updatedAt);
+                updatedAt, institutionId, subject);
+    }
+
+    /** Cambia al docente a cargo del curso. */
+    public void reassignInstructor(UUID newInstructorId) {
+        Objects.requireNonNull(newInstructorId, "instructorId no puede ser null");
+        this.instructorId = newInstructorId;
     }
 
     public void archive() {
@@ -112,5 +137,13 @@ public class Course {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    public UUID getInstitutionId() {
+        return institutionId;
+    }
+
+    public Subject getSubject() {
+        return subject;
     }
 }

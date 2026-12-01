@@ -1,0 +1,57 @@
+package io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources;
+
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** Contratos REST del módulo de instituciones. */
+public final class InstitutionResources {
+
+    private InstitutionResources() {
+    }
+
+    public record RegisterInstitutionResource(
+            @NotBlank String institutionName, String kind, String address, String phone, String contactEmail,
+            @NotBlank String ownerFullName, @Email @NotBlank String ownerEmail, @NotBlank String password) {
+    }
+
+    public record InstitutionResource(UUID id, String name, String kind, String address, String phone, String contactEmail,
+                                      String status, String ruc, String rejectionReason, Instant createdAt, Instant validatedAt,
+                                      String ownerFullName, String ownerEmail) {
+    }
+
+    public record ValidateInstitutionResource(@NotBlank String ruc) {
+    }
+
+    public record RejectInstitutionResource(String reason) {
+    }
+
+    public record CreateMemberResource(@NotBlank String fullName, @Email @NotBlank String email, @NotBlank String password,
+                                       @NotBlank String role, String studentCode) {
+    }
+
+    public record MemberResource(UUID id, String fullName, String email, String role, String status, String studentCode) {
+    }
+
+    public record CreateInstitutionCourseResource(String name, @NotBlank String subject, @NotNull UUID teacherId, String code,
+                                                  String description) {
+    }
+
+    public record AssignTeacherResource(@NotNull UUID teacherId) {
+    }
+
+    public record EnrollStudentsResource(@NotEmpty List<UUID> studentIds) {
+    }
+
+    public record InstitutionCourseResource(UUID id, String code, String name, String subject, String enrollmentCode,
+                                            UUID teacherId, String teacherName, int studentCount) {
+    }
+
+    public record CourseStudentResource(UUID id, String fullName, String email, String studentCode) {
+    }
+}

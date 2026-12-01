@@ -41,7 +41,7 @@ public final class AssessmentResourceFromDomainAssembler {
                 .toList();
         String modelAnswer = includeModelAnswer ? question.getModelAnswer() : null;
         return new QuestionResource(question.getId(), question.getPosition(), question.getStem(),
-                modelAnswer, question.getExplanation(), criteria);
+                modelAnswer, question.getExplanation(), criteria, question.getPoints());
     }
 
     private static RubricCriterionResource toResource(RubricCriterion criterion) {

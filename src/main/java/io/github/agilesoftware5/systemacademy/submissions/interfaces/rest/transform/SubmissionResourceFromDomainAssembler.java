@@ -8,7 +8,10 @@ import io.github.agilesoftware5.systemacademy.submissions.interfaces.rest.resour
 import io.github.agilesoftware5.systemacademy.submissions.interfaces.rest.resources.CriterionResultResource;
 import io.github.agilesoftware5.systemacademy.submissions.interfaces.rest.resources.SubmissionResource;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 public final class SubmissionResourceFromDomainAssembler {
 
@@ -19,10 +22,35 @@ public final class SubmissionResourceFromDomainAssembler {
             Submission submission,
             GradingVisibility visibility
     ) {
+        return toResource(submission, visibility, Map.of(), false);
+    }
+
+    /**
+     * pointsByQuestion trae el puntaje de cada pregunta (suma 20). Si viene vacío no se calculan notas sobre 20.
+     */
+    public static SubmissionResource toResource(
+            Submission submission,
+            GradingVisibility visibility,
+            Map<UUID, BigDecimal> pointsByQuestion,
+            boolean paper
+    ) {
         var answers = submission.getAnswers()
                 .stream()
-                .map(answer -> toResource(answer, visibility))
+                .map(answer -> toResource(answer, visibility, pointsByQuestion))
                 .toList();
+
+        Double grade = null;
+        Double maxScore = null;
+        if (visibility != GradingVisibility.HIDDEN && !pointsByQuestion.isEmpty()) {
+            maxScore = round2(pointsByQuestion.values().stream().mapToDouble(BigDecimal::doubleValue).sum());
+            boolean allGraded = !submission.getAnswers().isEmpty()
+                    && submission.getAnswers().stream().allMatch(a -> a.scorePercent() != null);
+            if (allGraded) {
+                grade = round2(submission.getAnswers().stream()
+                        .mapToDouble(a -> earned(a.scorePercent(), pointsByQuestion.get(a.getQuestionId())))
+                        .sum());
+            }
+        }
 
         // El porcentaje es parte de la calificación: el alumno solo lo ve cuando el docente publica los resultados.
         Double score = visibility == GradingVisibility.HIDDEN ? null : submission.scorePercent();
@@ -35,14 +63,29 @@ public final class SubmissionResourceFromDomainAssembler {
                 submission.getSubmittedAt(),
                 score,
                 score == null ? null : ScoreRules.passes(score),
-                answers
+                answers,
+                grade,
+                maxScore,
+                paper
         );
+    }
+
+    private static double earned(Double percent, BigDecimal points) {
+        return points == null ? 0.0 : percent / 100.0 * points.doubleValue();
+    }
+
+    private static double round2(double value) {
+        return Math.round(value * 100.0) / 100.0;
     }
 
     private static AnswerResource toResource(
             Answer answer,
-            GradingVisibility visibility
+            GradingVisibility visibility,
+            Map<UUID, BigDecimal> pointsByQuestion
     ) {
+        BigDecimal max = pointsByQuestion.get(answer.getQuestionId());
+        Double maxPoints = max == null ? null : round2(max.doubleValue());
+        Double points = max == null || answer.scorePercent() == null ? null : round2(earned(answer.scorePercent(), max));
         return switch (visibility) {
             case FULL -> new AnswerResource(
                     answer.getId(),
@@ -57,7 +100,9 @@ public final class SubmissionResourceFromDomainAssembler {
                     answer.getReviewedBy(),
                     answer.getCriterionResults().stream()
                             .map(SubmissionResourceFromDomainAssembler::toFullResource)
-                            .toList()
+                            .toList(),
+                    points,
+                    maxPoints
             );
             case RELEASED -> new AnswerResource(
                     answer.getId(),
@@ -72,7 +117,9 @@ public final class SubmissionResourceFromDomainAssembler {
                     null,
                     answer.getCriterionResults().stream()
                             .map(SubmissionResourceFromDomainAssembler::toReleasedResource)
-                            .toList()
+                            .toList(),
+                    points,
+                    maxPoints
             );
             case HIDDEN -> new AnswerResource(
                     answer.getId(),
@@ -85,7 +132,9 @@ public final class SubmissionResourceFromDomainAssembler {
                     null,
                     null,
                     null,
-                    List.of()
+                    List.of(),
+                    null,
+                    maxPoints
             );
         };
     }

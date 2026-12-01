@@ -4,5 +4,7 @@ package io.github.agilesoftware5.systemacademy.identity.domain.model.valueobject
 public enum Role {
     ADMIN,
     TEACHER,
-    STUDENT
+    STUDENT,
+    /** Responsable de una institución validada: crea docentes, alumnos y cursos de su institución. */
+    INSTITUTION
 }

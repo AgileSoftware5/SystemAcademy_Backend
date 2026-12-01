@@ -19,7 +19,9 @@ public final class CourseAssembler {
                 entity.getEnrollmentCode(),
                 entity.getStatus(),
                 entity.getCreatedAt(),
-                entity.getUpdatedAt()
+                entity.getUpdatedAt(),
+                entity.getInstitutionId(),
+                entity.getSubject()
         );
     }
 
@@ -32,7 +34,9 @@ public final class CourseAssembler {
                 course.getName(),
                 course.getDescription(),
                 course.getEnrollmentCode(),
-                course.getStatus()
+                course.getStatus(),
+                course.getInstitutionId(),
+                course.getSubject()
         );
     }
 }

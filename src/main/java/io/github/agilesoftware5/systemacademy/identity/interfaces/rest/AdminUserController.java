@@ -70,7 +70,7 @@ public class AdminUserController {
         } catch (IllegalArgumentException ex) {
             return ApplicationErrorHttpMapper.toResponse(ApplicationError.validationError("role debe ser TEACHER o STUDENT"));
         }
-        if (role == Role.ADMIN) {
+        if (role == Role.ADMIN || role == Role.INSTITUTION) {
             return ApplicationErrorHttpMapper.toResponse(ApplicationError.validationError("role debe ser TEACHER o STUDENT"));
         }
 

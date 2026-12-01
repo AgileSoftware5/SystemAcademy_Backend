@@ -1,6 +1,11 @@
 spring:
   application:
     name: system-academy-backend
+  # Exámenes escaneados (PDF/PNG/JPG): hasta 8 MB por archivo.
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 9MB
   # Lee el .env local (KEY=VALUE). Las variables de entorno reales tienen prioridad.
   config:
     import: optional:file:.env[.properties]

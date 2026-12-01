@@ -55,7 +55,7 @@ public class HttpGradingEngine implements GradingEngine {
         log.info("motor de IA por HTTP baseUrl={} readTimeout={}s", baseUrl, timeoutSeconds);
     }
 
-    static RestClient buildClient(String baseUrl, String apiKey, int timeoutSeconds) {
+    public static RestClient buildClient(String baseUrl, String apiKey, int timeoutSeconds) {
         var factory = new JdkClientHttpRequestFactory(
                 HttpClient.newBuilder()
                         .connectTimeout(Duration.ofSeconds(5))
@@ -112,7 +112,7 @@ public class HttpGradingEngine implements GradingEngine {
     }
 
     /** POST al servicio de IA traduciendo cualquier fallo a GradingEngineException (con la marca de reintento). */
-    static <T> T post(RestClient client, String path, Object body, Class<T> type) {
+    public static <T> T post(RestClient client, String path, Object body, Class<T> type) {
         try {
             return client.post().uri(path).body(body).retrieve().body(type);
         } catch (RestClientResponseException e) {

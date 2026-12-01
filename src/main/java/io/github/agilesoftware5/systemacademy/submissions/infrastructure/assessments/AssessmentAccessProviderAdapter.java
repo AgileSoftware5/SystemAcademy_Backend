@@ -63,6 +63,26 @@ public class AssessmentAccessProviderAdapter implements AssessmentAccessProvider
                 .orElse(false);
     }
 
+    @Override
+    public java.util.Map<UUID, java.math.BigDecimal> questionPoints(UUID assessmentId) {
+        return find(assessmentId).map(Assessment::effectivePoints).orElse(java.util.Map.of());
+    }
+
+    @Override
+    public java.util.List<io.github.agilesoftware5.systemacademy.submissions.domain.model.valueobjects.PaperExam.QuestionRef> questionRefs(UUID assessmentId) {
+        return find(assessmentId).map(assessment -> assessment.getQuestions().stream()
+                .map(q -> new io.github.agilesoftware5.systemacademy.submissions.domain.model.valueobjects.PaperExam.QuestionRef(
+                        q.getId(), q.getPosition(), q.getStem()))
+                .toList()).orElse(java.util.List.of());
+    }
+
+    @Override
+    public boolean isPublishedOrClosed(UUID assessmentId) {
+        return find(assessmentId)
+                .map(a -> a.getStatus() != io.github.agilesoftware5.systemacademy.assessments.domain.model.valueobjects.AssessmentStatus.DRAFT)
+                .orElse(false);
+    }
+
     private Optional<Assessment> find(UUID assessmentId) {
         return assessmentQueryService.handle(new GetAssessmentByIdQuery(assessmentId));
     }

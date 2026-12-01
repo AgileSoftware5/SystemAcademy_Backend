@@ -15,6 +15,16 @@ public record SubmissionResource(
         OffsetDateTime submittedAt,
         Double scorePercent,
         Boolean passed,
-        List<AnswerResource> answers
+        List<AnswerResource> answers,
+        /** Nota sobre maxScore (20); null mientras haya respuestas sin calificar o la nota no sea visible. */
+        Double score,
+        Double maxScore,
+        /** true si la entrega salió de un examen resuelto en papel y escaneado por el docente. */
+        Boolean paper
 ) {
+
+    public SubmissionResource(UUID id, UUID assessmentId, UUID studentId, SubmissionStatus status, OffsetDateTime startedAt,
+                              OffsetDateTime submittedAt, Double scorePercent, Boolean passed, List<AnswerResource> answers) {
+        this(id, assessmentId, studentId, status, startedAt, submittedAt, scorePercent, passed, answers, null, null, false);
+    }
 }

@@ -12,6 +12,6 @@ public final class AddOpenQuestionCommandFromResourceAssembler {
 
     public static AddOpenQuestionCommand toCommand(AddOpenQuestionResource resource, UUID assessmentId, UUID teacherId) {
         return new AddOpenQuestionCommand(assessmentId, teacherId, resource.stem(), resource.modelAnswer(),
-                resource.explanation(), resource.criteriaDescriptions());
+                resource.explanation(), resource.criteriaDescriptions(), resource.points());
     }
 }

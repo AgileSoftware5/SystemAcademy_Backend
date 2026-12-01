@@ -12,6 +12,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -42,6 +43,9 @@ public class QuestionEntity extends AuditableEntity {
     @Column(columnDefinition = "text")
     private String explanation;
 
+    @Column(precision = 5, scale = 2)
+    private BigDecimal points;
+
     @OneToMany(mappedBy = "question", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.EAGER)
     @OrderBy("position ASC")
     private List<RubricCriterionEntity> criteria = new ArrayList<>();
@@ -51,6 +55,11 @@ public class QuestionEntity extends AuditableEntity {
     }
 
     public QuestionEntity(UUID id, AssessmentEntity assessment, int position, String stem, String modelAnswer, String explanation) {
+        this(id, assessment, position, stem, modelAnswer, explanation, null);
+    }
+
+    public QuestionEntity(UUID id, AssessmentEntity assessment, int position, String stem, String modelAnswer, String explanation, BigDecimal points) {
+        this.points = points;
         this.id = id;
         this.assessment = assessment;
         this.position = position;
@@ -77,6 +86,10 @@ public class QuestionEntity extends AuditableEntity {
 
     public String getExplanation() {
         return explanation;
+    }
+
+    public BigDecimal getPoints() {
+        return points;
     }
 
     public List<RubricCriterionEntity> getCriteria() {
