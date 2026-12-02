@@ -17,6 +17,12 @@ public interface InstitutionQueryService {
     record OwnerContact(String fullName, String email) {
     }
 
+    /** Estado de pago de la institución y su historial de intentos. */
+    record PaymentSummary(Institution institution, List<io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.PaymentRecord> payments) {
+    }
+
+    Result<PaymentSummary> payment(UUID ownerUserId);
+
     /** La institución de este responsable, sea cual sea su estado. */
     Result<Institution> mine(UUID ownerUserId);
 

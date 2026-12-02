@@ -44,4 +44,8 @@ public interface InstitutionRepository {
     Optional<String[]> findOwnerContact(UUID userId);
 
     java.util.Map<UUID, String> studentCodes(List<UUID> userIds);
+
+    void addPayment(io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.PaymentRecord payment);
+
+    List<io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.PaymentRecord> listPayments(UUID institutionId);
 }

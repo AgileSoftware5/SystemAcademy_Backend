@@ -13,6 +13,7 @@ final class InstitutionResourceAssembler {
         var owner = queries.ownerContact(i.getOwnerUserId()).orElse(null);
         return new InstitutionResource(i.getId(), i.getName(), i.getKind(), i.getAddress(), i.getPhone(), i.getContactEmail(),
                 i.getStatus().name(), i.getRuc(), i.getRejectionReason(), i.getCreatedAt(), i.getValidatedAt(),
-                owner == null ? null : owner.fullName(), owner == null ? null : owner.email());
+                owner == null ? null : owner.fullName(), owner == null ? null : owner.email(),
+                i.getPaymentStatus().name(), i.getPaidAt());
     }
 }

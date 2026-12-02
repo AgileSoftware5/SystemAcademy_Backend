@@ -10,6 +10,7 @@ import io.github.agilesoftware5.systemacademy.identity.domain.model.aggregates.U
 import io.github.agilesoftware5.systemacademy.identity.domain.model.commands.RegisterUserCommand;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.Email;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.Role;
+import io.github.agilesoftware5.systemacademy.institutions.application.commandservices.InstitutionCommandService;
 import io.github.agilesoftware5.systemacademy.institutions.application.commandservices.InstitutionCommandService.NewCourse;
 import io.github.agilesoftware5.systemacademy.institutions.application.commandservices.InstitutionCommandService.NewMember;
 import io.github.agilesoftware5.systemacademy.institutions.application.commandservices.InstitutionCommandService.Registration;
@@ -40,6 +41,7 @@ class InstitutionApplicationServiceTest {
     private final RegisterUserCommandService registerUser = mock(RegisterUserCommandService.class);
     private final CreateCourseCommandService createCourse = mock(CreateCourseCommandService.class);
     private final ManageCourseMembersCommandService members = mock(ManageCourseMembersCommandService.class);
+    private final org.springframework.context.ApplicationEventPublisher events = mock(org.springframework.context.ApplicationEventPublisher.class);
     private InstitutionApplicationService service;
 
     private final UUID ownerId = UUID.randomUUID();
@@ -47,7 +49,7 @@ class InstitutionApplicationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new InstitutionApplicationService(institutions, registerUser, createCourse, members);
+        service = new InstitutionApplicationService(institutions, registerUser, createCourse, members, events);
         validated = Institution.register("Colegio San Martín", "COLEGIO", null, null, null, ownerId);
         validated.validate("20512345678", UUID.randomUUID(), Instant.now());
         when(institutions.findByOwner(ownerId)).thenReturn(Optional.of(validated));
@@ -297,5 +299,93 @@ class InstitutionApplicationServiceTest {
                 new io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.CourseStudentView(studentId, "Luis", "l@x.pe", "A0001")));
         assertEquals(studentId, service.findEnrolledStudentByCode(courseId, "A0001").orElseThrow());
         assertTrue(service.findEnrolledStudentByCode(courseId, " ").isEmpty());
+    }
+
+    // ---- pago simulado
+
+    @Test
+    void payingWithATestCardMarksTheInstitutionPaidAndPublishesTheEvent() {
+        var result = service.pay(ownerId, new InstitutionCommandService.PaymentRequest("CARD", "4242 4242 4242 4242"));
+
+        assertTrue(result.isSuccess());
+        assertTrue(validated.isPaid());
+        assertTrue(result.getValue().reference().endsWith("****4242"));
+        assertFalse(result.getValue().reference().contains("4242 4242"));
+        verify(institutions).addPayment(any());
+        verify(events).publishEvent(any(io.github.agilesoftware5.systemacademy.shared.domain.events.InstitutionPaidEvent.class));
+    }
+
+    @Test
+    void theDeclinedTestCardLeavesTheInstitutionUnpaidAndKeepsAHistoryEntry() {
+        var result = service.pay(ownerId, new InstitutionCommandService.PaymentRequest("CARD", "4000000000000002"));
+
+        assertTrue(result.isFailure());
+        assertEquals(io.github.agilesoftware5.systemacademy.shared.domain.ApplicationErrorCode.PAYMENT_REQUIRED, result.getError().code());
+        assertFalse(validated.isPaid());
+        verify(institutions).addPayment(any());
+        verify(events, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void anInvalidCardNumberIsRejectedWithoutAnyRecord() {
+        var result = service.pay(ownerId, new InstitutionCommandService.PaymentRequest("CARD", "1234"));
+
+        assertEquals(io.github.agilesoftware5.systemacademy.shared.domain.ApplicationErrorCode.VALIDATION_ERROR, result.getError().code());
+        verify(institutions, never()).addPayment(any());
+    }
+
+    @Test
+    void yapeAndTransferNeedNoCardData() {
+        assertTrue(service.pay(ownerId, new InstitutionCommandService.PaymentRequest("YAPE", null)).isSuccess());
+    }
+
+    @Test
+    void anUnknownMethodIsRejected() {
+        var result = service.pay(ownerId, new InstitutionCommandService.PaymentRequest("BITCOIN", null));
+
+        assertEquals(io.github.agilesoftware5.systemacademy.shared.domain.ApplicationErrorCode.VALIDATION_ERROR, result.getError().code());
+    }
+
+    @Test
+    void payingTwiceIsAConflict() {
+        service.pay(ownerId, new InstitutionCommandService.PaymentRequest("YAPE", null));
+
+        var second = service.pay(ownerId, new InstitutionCommandService.PaymentRequest("YAPE", null));
+
+        assertEquals(io.github.agilesoftware5.systemacademy.shared.domain.ApplicationErrorCode.CONFLICT, second.getError().code());
+    }
+
+    @Test
+    void aPendingInstitutionCannotPay() {
+        var pending = Institution.register("Colegio Nuevo", "COLEGIO", null, null, null, UUID.randomUUID());
+        when(institutions.findByOwner(pending.getOwnerUserId())).thenReturn(Optional.of(pending));
+
+        var result = service.pay(pending.getOwnerUserId(), new InstitutionCommandService.PaymentRequest("YAPE", null));
+
+        assertEquals(io.github.agilesoftware5.systemacademy.shared.domain.ApplicationErrorCode.BUSINESS_RULE_VIOLATION, result.getError().code());
+    }
+
+    @Test
+    void theAdminCanEnableAValidatedInstitutionAsPaid() {
+        when(institutions.findById(validated.getId())).thenReturn(Optional.of(validated));
+
+        var result = service.enablePayment(UUID.randomUUID(), validated.getId());
+
+        assertTrue(result.isSuccess());
+        assertTrue(validated.isPaid());
+        verify(events).publishEvent(any(io.github.agilesoftware5.systemacademy.shared.domain.events.InstitutionPaidEvent.class));
+    }
+
+    @Test
+    void theAdminCannotEnableAnUnvalidatedOrAlreadyPaidInstitution() {
+        var pending = Institution.register("Colegio Nuevo", "COLEGIO", null, null, null, UUID.randomUUID());
+        when(institutions.findById(pending.getId())).thenReturn(Optional.of(pending));
+        when(institutions.findById(validated.getId())).thenReturn(Optional.of(validated));
+        validated.markPaid(Instant.now());
+
+        assertEquals(io.github.agilesoftware5.systemacademy.shared.domain.ApplicationErrorCode.BUSINESS_RULE_VIOLATION,
+                service.enablePayment(UUID.randomUUID(), pending.getId()).getError().code());
+        assertEquals(io.github.agilesoftware5.systemacademy.shared.domain.ApplicationErrorCode.CONFLICT,
+                service.enablePayment(UUID.randomUUID(), validated.getId()).getError().code());
     }
 }

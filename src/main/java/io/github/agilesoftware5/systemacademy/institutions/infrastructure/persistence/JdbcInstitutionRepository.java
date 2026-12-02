@@ -6,6 +6,8 @@ import io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobj
 import io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.InstitutionMember;
 import io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.InstitutionStatus;
 import io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.MemberView;
+import io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.PaymentRecord;
+import io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.PaymentStatus;
 import io.github.agilesoftware5.systemacademy.institutions.domain.repositories.InstitutionRepository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
@@ -27,7 +29,7 @@ import java.util.UUID;
 public class JdbcInstitutionRepository implements InstitutionRepository {
 
     private static final String SELECT = "SELECT id, name, kind, address, phone, contact_email, owner_user_id, status, ruc, "
-            + "rejection_reason, created_at, validated_at, validated_by FROM institutions";
+            + "rejection_reason, created_at, validated_at, validated_by, payment_status, paid_at FROM institutions";
 
     private final JdbcTemplate jdbc;
 
@@ -39,13 +41,15 @@ public class JdbcInstitutionRepository implements InstitutionRepository {
 
     @Override
     public Institution save(Institution i) {
-        int updated = jdbc.update("UPDATE institutions SET status = ?, ruc = ?, rejection_reason = ?, validated_at = ?, validated_by = ? WHERE id = ?",
-                i.getStatus().name(), i.getRuc(), i.getRejectionReason(), ts(i.getValidatedAt()), i.getValidatedBy(), i.getId());
+        int updated = jdbc.update("UPDATE institutions SET status = ?, ruc = ?, rejection_reason = ?, validated_at = ?, validated_by = ?, payment_status = ?, paid_at = ? WHERE id = ?",
+                i.getStatus().name(), i.getRuc(), i.getRejectionReason(), ts(i.getValidatedAt()), i.getValidatedBy(),
+                i.getPaymentStatus().name(), ts(i.getPaidAt()), i.getId());
         if (updated == 0) {
             jdbc.update("INSERT INTO institutions (id, name, kind, address, phone, contact_email, owner_user_id, status, ruc, "
-                            + "rejection_reason, created_at, validated_at, validated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            + "rejection_reason, created_at, validated_at, validated_by, payment_status, paid_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     i.getId(), i.getName(), i.getKind(), i.getAddress(), i.getPhone(), i.getContactEmail(), i.getOwnerUserId(),
-                    i.getStatus().name(), i.getRuc(), i.getRejectionReason(), ts(i.getCreatedAt()), ts(i.getValidatedAt()), i.getValidatedBy());
+                    i.getStatus().name(), i.getRuc(), i.getRejectionReason(), ts(i.getCreatedAt()), ts(i.getValidatedAt()), i.getValidatedBy(),
+                    i.getPaymentStatus().name(), ts(i.getPaidAt()));
         }
         return i;
     }
@@ -160,6 +164,21 @@ public class JdbcInstitutionRepository implements InstitutionRepository {
         return codes;
     }
 
+    @Override
+    public void addPayment(PaymentRecord p) {
+        jdbc.update("INSERT INTO institution_payments (id, institution_id, method, amount, currency, status, reference, created_at, created_by) VALUES (?,?,?,?,?,?,?,?,?)",
+                p.id(), p.institutionId(), p.method(), p.amount(), p.currency(), p.status(), p.reference(), ts(p.createdAt()), p.createdBy());
+    }
+
+    @Override
+    public List<PaymentRecord> listPayments(UUID institutionId) {
+        return jdbc.query("SELECT id, institution_id, method, amount, currency, status, reference, created_at, created_by FROM institution_payments "
+                        + "WHERE institution_id = ? ORDER BY created_at DESC",
+                (rs, n) -> new PaymentRecord(rs.getObject("id", UUID.class), rs.getObject("institution_id", UUID.class), rs.getString("method"),
+                        rs.getBigDecimal("amount"), rs.getString("currency"), rs.getString("status"), rs.getString("reference"),
+                        rs.getTimestamp("created_at").toInstant(), rs.getObject("created_by", UUID.class)), institutionId);
+    }
+
     private static Timestamp ts(Instant instant) {
         return instant == null ? null : Timestamp.from(instant);
     }
@@ -168,11 +187,13 @@ public class JdbcInstitutionRepository implements InstitutionRepository {
     private static final class RowMapperHelper {
         Institution map(ResultSet rs) throws SQLException {
             Timestamp validatedAt = rs.getTimestamp("validated_at");
+            Timestamp paidAt = rs.getTimestamp("paid_at");
             return Institution.fromPersistence(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("kind"),
                     rs.getString("address"), rs.getString("phone"), rs.getString("contact_email"),
                     rs.getObject("owner_user_id", UUID.class), InstitutionStatus.valueOf(rs.getString("status")), rs.getString("ruc"),
                     rs.getString("rejection_reason"), rs.getTimestamp("created_at").toInstant(),
-                    validatedAt == null ? null : validatedAt.toInstant(), rs.getObject("validated_by", UUID.class));
+                    validatedAt == null ? null : validatedAt.toInstant(), rs.getObject("validated_by", UUID.class),
+                    PaymentStatus.valueOf(rs.getString("payment_status")), paidAt == null ? null : paidAt.toInstant());
         }
     }
 }

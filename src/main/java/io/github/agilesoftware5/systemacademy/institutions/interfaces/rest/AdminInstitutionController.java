@@ -67,6 +67,18 @@ public class AdminInstitutionController {
         return ResponseEntity.ok(InstitutionResourceAssembler.toResource(result.getValue(), queries));
     }
 
+    @PostMapping("/{id}/payment/enable")
+    @Operation(summary = "Habilita una institución como PAGADA", description = "Solo ADMIN. Pasa una institución validada de NO PAGADO a PAGADO y reanuda la calificación en espera. 409 si ya estaba pagada.")
+    public ResponseEntity<?> enablePayment(@PathVariable UUID id, Authentication authentication) {
+        var adminId = AuthenticatedUser.id(authentication);
+        var result = commands.enablePayment(adminId, id);
+        if (result.isFailure()) {
+            return ApplicationErrorHttpMapper.toResponse(result.getError());
+        }
+        auditLog.record(new AuditEntry(adminId, "INSTITUTION_PAYMENT_ENABLED", "INSTITUTION", id, null));
+        return ResponseEntity.ok(InstitutionResourceAssembler.toResource(result.getValue(), queries));
+    }
+
     @PostMapping("/{id}/reject")
     @Operation(summary = "Rechaza una institución", description = "Solo ADMIN. No aplica a una institución ya validada.")
     public ResponseEntity<?> reject(@PathVariable UUID id, @RequestBody(required = false) RejectInstitutionResource resource, Authentication authentication) {

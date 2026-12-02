@@ -96,4 +96,26 @@ class InstitutionTest {
         assertTrue(Subject.parse("Matemática").isEmpty());
         assertTrue(Subject.parse(" ").isEmpty());
     }
+
+    @Test
+    void aNewInstitutionStartsUnpaid() {
+        var institution = Institution.register("Colegio", "COLEGIO", null, null, null, java.util.UUID.randomUUID());
+
+        org.junit.jupiter.api.Assertions.assertFalse(institution.isPaid());
+        org.junit.jupiter.api.Assertions.assertEquals(
+                io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.PaymentStatus.UNPAID, institution.getPaymentStatus());
+    }
+
+    @Test
+    void onlyAValidatedInstitutionCanBeMarkedPaidAndOnlyOnce() {
+        var institution = Institution.register("Colegio", "COLEGIO", null, null, null, java.util.UUID.randomUUID());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> institution.markPaid(java.time.Instant.now()));
+
+        institution.validate("20512345678", java.util.UUID.randomUUID(), java.time.Instant.now());
+        institution.markPaid(java.time.Instant.now());
+
+        org.junit.jupiter.api.Assertions.assertTrue(institution.isPaid());
+        org.junit.jupiter.api.Assertions.assertNotNull(institution.getPaidAt());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class, () -> institution.markPaid(java.time.Instant.now()));
+    }
 }

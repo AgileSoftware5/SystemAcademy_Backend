@@ -22,7 +22,18 @@ public final class InstitutionResources {
 
     public record InstitutionResource(UUID id, String name, String kind, String address, String phone, String contactEmail,
                                       String status, String ruc, String rejectionReason, Instant createdAt, Instant validatedAt,
-                                      String ownerFullName, String ownerEmail) {
+                                      String ownerFullName, String ownerEmail, String paymentStatus, Instant paidAt) {
+    }
+
+    public record PayResource(@NotBlank String method, String cardNumber) {
+    }
+
+    public record PaymentItemResource(UUID id, String method, java.math.BigDecimal amount, String currency, String status,
+                                      String reference, Instant createdAt) {
+    }
+
+    public record PaymentSummaryResource(String paymentStatus, Instant paidAt, String planName, java.math.BigDecimal amount,
+                                         String currency, boolean aiEnabled, boolean simulated, java.util.List<PaymentItemResource> payments) {
     }
 
     public record ValidateInstitutionResource(@NotBlank String ruc) {

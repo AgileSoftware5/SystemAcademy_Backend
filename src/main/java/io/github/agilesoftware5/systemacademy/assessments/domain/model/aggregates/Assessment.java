@@ -180,6 +180,27 @@ public class Assessment {
     }
 
     /**
+     * Cambia la hora de inicio y de cierre de una evaluación en borrador o ya publicada (el docente puede adelantar o
+     * posponer el examen). Una evaluación cerrada no se reprograma. En una publicada el cierre debe quedar en el futuro,
+     * porque si no la evaluación quedaría cerrada sin que nadie la cierre.
+     */
+    public void reschedule(Instant opensAt, Instant closesAt, Instant now) {
+        Objects.requireNonNull(now, "now no puede ser null");
+        if (status == AssessmentStatus.CLOSED) {
+            throw new IllegalStateException("la evaluación ya está cerrada y no se puede reprogramar");
+        }
+        if (opensAt == null || closesAt == null) {
+            throw new IllegalArgumentException("opensAt y closesAt son obligatorios");
+        }
+        validateScheduleOrder(opensAt, closesAt);
+        if (status == AssessmentStatus.PUBLISHED && !closesAt.isAfter(now)) {
+            throw new IllegalArgumentException("closesAt debe ser una fecha futura");
+        }
+        this.opensAt = opensAt;
+        this.closesAt = closesAt;
+    }
+
+    /**
      * Publica la evaluación: a partir de acá los alumnos pueden rendirla y ya no se pueden agregar preguntas.
      * Las fechas recibidas tienen prioridad; si faltan se usan las que ya se guardaron en el borrador.
      */

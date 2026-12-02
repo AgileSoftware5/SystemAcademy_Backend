@@ -20,7 +20,10 @@ import io.github.agilesoftware5.systemacademy.shared.domain.ApplicationError;
 import io.github.agilesoftware5.systemacademy.shared.domain.Result;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
+import io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.PaymentRecord;
+import io.github.agilesoftware5.systemacademy.shared.domain.events.InstitutionPaidEvent;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -39,13 +42,16 @@ public class InstitutionApplicationService implements InstitutionCommandService,
     private final RegisterUserCommandService registerUser;
     private final CreateCourseCommandService createCourse;
     private final ManageCourseMembersCommandService courseMembers;
+    private final ApplicationEventPublisher events;
 
     public InstitutionApplicationService(InstitutionRepository institutions, RegisterUserCommandService registerUser,
-                                         CreateCourseCommandService createCourse, ManageCourseMembersCommandService courseMembers) {
+                                         CreateCourseCommandService createCourse, ManageCourseMembersCommandService courseMembers,
+                                         ApplicationEventPublisher events) {
         this.institutions = institutions;
         this.registerUser = registerUser;
         this.createCourse = createCourse;
         this.courseMembers = courseMembers;
+        this.events = events;
     }
 
     // ---- Alta y validación ----
@@ -107,6 +113,100 @@ public class InstitutionApplicationService implements InstitutionCommandService,
         } catch (IllegalStateException ex) {
             return Result.failure(ApplicationError.conflict(ex.getMessage()));
         }
+    }
+
+    // ---- Pago (simulado) ----
+
+    private static final java.util.Set<String> PAYMENT_METHODS = java.util.Set.of("CARD", "YAPE", "TRANSFER");
+
+    @Override
+    @Transactional
+    public Result<PaymentRecord> pay(UUID ownerUserId, PaymentRequest request) {
+        var institution = institutions.findByOwner(ownerUserId).orElse(null);
+        if (institution == null) {
+            return Result.failure(ApplicationError.notFound("no tienes una institución registrada"));
+        }
+        if (!institution.isValidated()) {
+            return Result.failure(ApplicationError.businessRuleViolation("solo una institución validada puede pagar el servicio"));
+        }
+        if (institution.isPaid()) {
+            return Result.failure(ApplicationError.conflict("la institución ya tiene el servicio pagado"));
+        }
+        String method = request == null || request.method() == null ? "" : request.method().trim().toUpperCase();
+        if (!PAYMENT_METHODS.contains(method)) {
+            return Result.failure(ApplicationError.validationError("el método de pago debe ser CARD, YAPE o TRANSFER"));
+        }
+        String reference = "SIM-" + UUID.randomUUID().toString().substring(0, 8);
+        boolean declined = false;
+        if (method.equals("CARD")) {
+            String digits = request.cardNumber() == null ? "" : request.cardNumber().replaceAll("[\\s-]", "");
+            if (!digits.matches("\\d{13,19}") || !luhnValid(digits)) {
+                return Result.failure(ApplicationError.validationError("el número de tarjeta no es válido (usa una tarjeta de prueba)"));
+            }
+            reference += "-****" + digits.substring(digits.length() - 4);
+            declined = digits.endsWith("0002");   // tarjeta de prueba que el simulador rechaza
+        }
+        var now = Instant.now();
+        if (declined) {
+            institutions.addPayment(PaymentRecord.of(institution.getId(), method, PaymentRecord.DECLINED, reference, ownerUserId, now));
+            log.info("pago simulado rechazado institución={}", institution.getId());
+            return Result.failure(ApplicationError.paymentRequired("el pago fue rechazado por el simulador; prueba con otra tarjeta"));
+        }
+        institution.markPaid(now);
+        institutions.save(institution);
+        var record = PaymentRecord.of(institution.getId(), method, PaymentRecord.APPROVED, reference, ownerUserId, now);
+        institutions.addPayment(record);
+        events.publishEvent(new InstitutionPaidEvent(institution.getId()));
+        log.info("pago simulado aprobado institución={} método={}", institution.getId(), method);
+        return Result.success(record);
+    }
+
+    @Override
+    @Transactional
+    public Result<Institution> enablePayment(UUID adminId, UUID institutionId) {
+        var institution = institutions.findById(institutionId).orElse(null);
+        if (institution == null) {
+            return Result.failure(ApplicationError.notFound("institución no encontrada"));
+        }
+        if (!institution.isValidated()) {
+            return Result.failure(ApplicationError.businessRuleViolation("primero valida la institución; solo una validada puede pasar a PAGADO"));
+        }
+        if (institution.isPaid()) {
+            return Result.failure(ApplicationError.conflict("la institución ya tiene el servicio pagado"));
+        }
+        var now = Instant.now();
+        institution.markPaid(now);
+        institutions.save(institution);
+        institutions.addPayment(PaymentRecord.of(institution.getId(), "ADMIN", PaymentRecord.ENABLED_BY_ADMIN, "ADMIN-" + adminId.toString().substring(0, 8), adminId, now));
+        events.publishEvent(new InstitutionPaidEvent(institution.getId()));
+        log.info("institución habilitada como PAGADA por admin={} institución={}", adminId, institutionId);
+        return Result.success(institution);
+    }
+
+    @Override
+    public Result<PaymentSummary> payment(UUID ownerUserId) {
+        var institution = institutions.findByOwner(ownerUserId).orElse(null);
+        if (institution == null) {
+            return Result.failure(ApplicationError.notFound("no tienes una institución registrada"));
+        }
+        return Result.success(new PaymentSummary(institution, institutions.listPayments(institution.getId())));
+    }
+
+    private static boolean luhnValid(String digits) {
+        int sum = 0;
+        boolean alt = false;
+        for (int i = digits.length() - 1; i >= 0; i--) {
+            int d = digits.charAt(i) - '0';
+            if (alt) {
+                d *= 2;
+                if (d > 9) {
+                    d -= 9;
+                }
+            }
+            sum += d;
+            alt = !alt;
+        }
+        return sum % 10 == 0;
     }
 
     // ---- Gestión por el responsable de la institución ----

@@ -7,6 +7,7 @@ import io.github.agilesoftware5.systemacademy.submissions.domain.model.aggregate
 import io.github.agilesoftware5.systemacademy.submissions.domain.model.entities.Answer;
 import io.github.agilesoftware5.systemacademy.submissions.domain.model.valueobjects.PaperExam.TranscribedAnswer;
 import io.github.agilesoftware5.systemacademy.submissions.domain.repositories.SubmissionRepository;
+import io.github.agilesoftware5.systemacademy.submissions.domain.services.AiServiceAccess;
 import io.github.agilesoftware5.systemacademy.submissions.domain.services.AssessmentAccessProvider;
 import io.github.agilesoftware5.systemacademy.submissions.domain.services.GradingEngineException;
 import io.github.agilesoftware5.systemacademy.submissions.domain.services.PaperExamPorts.PaperFileStore;
@@ -35,15 +36,17 @@ public class RegisterPaperSubmissionCommandServiceImpl implements RegisterPaperS
     private final StudentDirectory studentDirectory;
     private final TranscriptionEngine transcriptionEngine;
     private final PaperFileStore paperFileStore;
+    private final AiServiceAccess aiAccess;
 
     public RegisterPaperSubmissionCommandServiceImpl(SubmissionRepository submissionRepository, AssessmentAccessProvider assessmentAccess,
                                                      StudentDirectory studentDirectory, TranscriptionEngine transcriptionEngine,
-                                                     PaperFileStore paperFileStore) {
+                                                     PaperFileStore paperFileStore, AiServiceAccess aiAccess) {
         this.submissionRepository = submissionRepository;
         this.assessmentAccess = assessmentAccess;
         this.studentDirectory = studentDirectory;
         this.transcriptionEngine = transcriptionEngine;
         this.paperFileStore = paperFileStore;
+        this.aiAccess = aiAccess;
     }
 
     @Override
@@ -54,6 +57,10 @@ public class RegisterPaperSubmissionCommandServiceImpl implements RegisterPaperS
         }
         if (!assessmentAccess.isPublishedOrClosed(command.assessmentId())) {
             return Result.failure(ApplicationError.businessRuleViolation("la evaluación todavía es un borrador"));
+        }
+        if (!aiAccess.isEnabledForAssessment(command.assessmentId())) {
+            return Result.failure(ApplicationError.paymentRequired(
+                    "la institución aún no pagó el servicio: la lectura de exámenes en papel con IA está deshabilitada"));
         }
         var file = command.file();
         if (file == null || file.data() == null || file.data().length == 0) {

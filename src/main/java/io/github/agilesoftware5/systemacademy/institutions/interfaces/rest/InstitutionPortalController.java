@@ -3,6 +3,7 @@ package io.github.agilesoftware5.systemacademy.institutions.interfaces.rest;
 import io.github.agilesoftware5.systemacademy.courses.domain.model.valueobjects.Subject;
 import io.github.agilesoftware5.systemacademy.courses.interfaces.rest.transform.CourseResourceFromDomainAssembler;
 import io.github.agilesoftware5.systemacademy.institutions.application.commandservices.InstitutionCommandService;
+import io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.BillingPlan;
 import io.github.agilesoftware5.systemacademy.institutions.application.queryservices.InstitutionQueryService;
 import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.AssignTeacherResource;
 import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.CourseStudentResource;
@@ -13,6 +14,9 @@ import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resou
 import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.MemberResource;
 import io.github.agilesoftware5.systemacademy.shared.interfaces.rest.ApplicationErrorHttpMapper;
 import io.github.agilesoftware5.systemacademy.shared.interfaces.rest.AuthenticatedUser;
+import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.PayResource;
+import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.PaymentItemResource;
+import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.PaymentSummaryResource;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -52,6 +56,31 @@ public class InstitutionPortalController {
             return ApplicationErrorHttpMapper.toResponse(result.getError());
         }
         return ResponseEntity.ok(InstitutionResourceAssembler.toResource(result.getValue(), queries));
+    }
+
+    @GetMapping("/payment")
+    @Operation(summary = "Estado de pago del servicio y su historial", description = "El pago (simulado) habilita la IA; crear usuarios y cursos no depende de él.")
+    public ResponseEntity<?> payment(Authentication authentication) {
+        var result = queries.payment(AuthenticatedUser.id(authentication));
+        if (result.isFailure()) {
+            return ApplicationErrorHttpMapper.toResponse(result.getError());
+        }
+        var i = result.getValue().institution();
+        return ResponseEntity.ok(new PaymentSummaryResource(i.getPaymentStatus().name(), i.getPaidAt(), BillingPlan.NAME, BillingPlan.AMOUNT,
+                BillingPlan.CURRENCY, i.isPaid(), true, result.getValue().payments().stream()
+                .map(p -> new PaymentItemResource(p.id(), p.method(), p.amount(), p.currency(), p.status(), p.reference(), p.createdAt())).toList()));
+    }
+
+    @PostMapping("/payment")
+    @Operation(summary = "Paga el servicio (simulado)", description = "method: CARD, YAPE o TRANSFER. Con CARD se envía un número de tarjeta de prueba que no se guarda; "
+            + "terminar en 0002 simula un rechazo. 402 si es rechazado, 409 si ya está pagado.")
+    public ResponseEntity<?> pay(@Valid @RequestBody PayResource r, Authentication authentication) {
+        var result = commands.pay(AuthenticatedUser.id(authentication), new InstitutionCommandService.PaymentRequest(r.method(), r.cardNumber()));
+        if (result.isFailure()) {
+            return ApplicationErrorHttpMapper.toResponse(result.getError());
+        }
+        var p = result.getValue();
+        return ResponseEntity.status(201).body(new PaymentItemResource(p.id(), p.method(), p.amount(), p.currency(), p.status(), p.reference(), p.createdAt()));
     }
 
     @PostMapping("/users")

@@ -1,6 +1,7 @@
 package io.github.agilesoftware5.systemacademy.institutions.domain.model.aggregates;
 
 import io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.InstitutionStatus;
+import io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.PaymentStatus;
 import io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.Ruc;
 
 import java.time.Instant;
@@ -29,10 +30,12 @@ public class Institution {
     private final Instant createdAt;
     private Instant validatedAt;
     private UUID validatedBy;
+    private PaymentStatus paymentStatus;
+    private Instant paidAt;
 
     private Institution(UUID id, String name, String kind, String address, String phone, String contactEmail, UUID ownerUserId,
                         InstitutionStatus status, String ruc, String rejectionReason, Instant createdAt,
-                        Instant validatedAt, UUID validatedBy) {
+                        Instant validatedAt, UUID validatedBy, PaymentStatus paymentStatus, Instant paidAt) {
         this.id = id;
         this.name = name;
         this.kind = kind;
@@ -46,6 +49,8 @@ public class Institution {
         this.createdAt = createdAt;
         this.validatedAt = validatedAt;
         this.validatedBy = validatedBy;
+        this.paymentStatus = paymentStatus;
+        this.paidAt = paidAt;
     }
 
     public static Institution register(String name, String kind, String address, String phone, String contactEmail, UUID ownerUserId) {
@@ -58,14 +63,22 @@ public class Institution {
         }
         Objects.requireNonNull(ownerUserId, "ownerUserId no puede ser null");
         return new Institution(UUID.randomUUID(), name.trim(), normalizedKind, blankToNull(address), blankToNull(phone),
-                blankToNull(contactEmail), ownerUserId, InstitutionStatus.PENDING, null, null, Instant.now(), null, null);
+                blankToNull(contactEmail), ownerUserId, InstitutionStatus.PENDING, null, null, Instant.now(), null, null, PaymentStatus.UNPAID, null);
     }
 
     public static Institution fromPersistence(UUID id, String name, String kind, String address, String phone, String contactEmail,
                                               UUID ownerUserId, InstitutionStatus status, String ruc, String rejectionReason,
                                               Instant createdAt, Instant validatedAt, UUID validatedBy) {
+        return fromPersistence(id, name, kind, address, phone, contactEmail, ownerUserId, status, ruc, rejectionReason,
+                createdAt, validatedAt, validatedBy, PaymentStatus.UNPAID, null);
+    }
+
+    public static Institution fromPersistence(UUID id, String name, String kind, String address, String phone, String contactEmail,
+                                              UUID ownerUserId, InstitutionStatus status, String ruc, String rejectionReason,
+                                              Instant createdAt, Instant validatedAt, UUID validatedBy,
+                                              PaymentStatus paymentStatus, Instant paidAt) {
         return new Institution(id, name, kind, address, phone, contactEmail, ownerUserId, status, ruc, rejectionReason,
-                createdAt, validatedAt, validatedBy);
+                createdAt, validatedAt, validatedBy, paymentStatus == null ? PaymentStatus.UNPAID : paymentStatus, paidAt);
     }
 
     /** El SUPERADMIN confirma la institución (coordinación externa) y registra su RUC. */
@@ -94,6 +107,25 @@ public class Institution {
         return status == InstitutionStatus.VALIDATED;
     }
 
+    /**
+     * Pasa la institución a PAGADO (pago simulado aprobado o habilitación del administrador). Solo una institución
+     * validada puede pagar, y no se paga dos veces. El pago habilita la IA; no condiciona crear usuarios ni cursos.
+     */
+    public void markPaid(Instant now) {
+        if (!isValidated()) {
+            throw new IllegalStateException("solo una institución validada puede pagar el servicio");
+        }
+        if (paymentStatus == PaymentStatus.PAID) {
+            throw new IllegalStateException("la institución ya tiene el servicio pagado");
+        }
+        this.paymentStatus = PaymentStatus.PAID;
+        this.paidAt = now;
+    }
+
+    public boolean isPaid() {
+        return paymentStatus == PaymentStatus.PAID;
+    }
+
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.trim();
     }
@@ -111,4 +143,6 @@ public class Institution {
     public Instant getCreatedAt() { return createdAt; }
     public Instant getValidatedAt() { return validatedAt; }
     public UUID getValidatedBy() { return validatedBy; }
+    public PaymentStatus getPaymentStatus() { return paymentStatus; }
+    public Instant getPaidAt() { return paidAt; }
 }

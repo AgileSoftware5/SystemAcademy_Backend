@@ -7,6 +7,9 @@ import io.github.agilesoftware5.systemacademy.assessments.application.commandser
 import io.github.agilesoftware5.systemacademy.assessments.application.commandservices.CreateAssessmentCommandService;
 import io.github.agilesoftware5.systemacademy.assessments.application.commandservices.PublishAssessmentCommandService;
 import io.github.agilesoftware5.systemacademy.assessments.application.commandservices.ReleaseAssessmentResultsCommandService;
+import io.github.agilesoftware5.systemacademy.assessments.application.commandservices.RescheduleAssessmentCommandService;
+import io.github.agilesoftware5.systemacademy.assessments.domain.model.commands.RescheduleAssessmentCommand;
+import io.github.agilesoftware5.systemacademy.assessments.interfaces.rest.resources.RescheduleAssessmentResource;
 import io.github.agilesoftware5.systemacademy.assessments.application.commandservices.UpdateAssessmentCommandService;
 import io.github.agilesoftware5.systemacademy.assessments.domain.model.commands.ReleaseAssessmentResultsCommand;
 import io.github.agilesoftware5.systemacademy.assessments.application.queryservices.AssessmentQueryService;
@@ -53,6 +56,7 @@ public class AssessmentController {
     private final DeleteAssessmentCommandService deleteAssessmentCommandService;
     private final UpdateAssessmentCommandService updateAssessmentCommandService;
     private final PublishAssessmentCommandService publishAssessmentCommandService;
+    private final RescheduleAssessmentCommandService rescheduleAssessmentCommandService;
     private final ReleaseAssessmentResultsCommandService releaseAssessmentResultsCommandService;
     private final AssessmentQueryService assessmentQueryService;
 
@@ -63,8 +67,10 @@ public class AssessmentController {
                                 DeleteAssessmentCommandService deleteAssessmentCommandService,
                                  UpdateAssessmentCommandService updateAssessmentCommandService,
                                  PublishAssessmentCommandService publishAssessmentCommandService,
+                                 RescheduleAssessmentCommandService rescheduleAssessmentCommandService,
                                  ReleaseAssessmentResultsCommandService releaseAssessmentResultsCommandService,
                                  AssessmentQueryService assessmentQueryService) {
+        this.rescheduleAssessmentCommandService = rescheduleAssessmentCommandService;
         this.createAssessmentCommandService = createAssessmentCommandService;
         this.addOpenQuestionCommandService = addOpenQuestionCommandService;
         this.updateOpenQuestionCommandService = updateOpenQuestionCommandService;
@@ -196,6 +202,19 @@ public class AssessmentController {
         UUID teacherId = AuthenticatedUser.id(authentication);
         var command = UpdateAssessmentCommandFromResourceAssembler.toCommand(resource, id, teacherId);
         var result = updateAssessmentCommandService.handle(command);
+        if (result.isFailure()) {
+            return ApplicationErrorHttpMapper.toResponse(result.getError());
+        }
+        return ResponseEntity.ok(AssessmentResourceFromDomainAssembler.toResource(result.getValue(), true));
+    }
+
+    @PutMapping("/api/v1/assessments/{id}/schedule")
+    @PreAuthorize("hasRole('TEACHER')")
+    public ResponseEntity<?> reschedule(@PathVariable UUID id, @Valid @RequestBody RescheduleAssessmentResource resource,
+                                         Authentication authentication) {
+        UUID teacherId = AuthenticatedUser.id(authentication);
+        var result = rescheduleAssessmentCommandService.handle(
+                new RescheduleAssessmentCommand(id, teacherId, resource.opensAt(), resource.closesAt()));
         if (result.isFailure()) {
             return ApplicationErrorHttpMapper.toResponse(result.getError());
         }

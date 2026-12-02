@@ -12,6 +12,7 @@ import io.github.agilesoftware5.systemacademy.submissions.domain.services.PaperE
 import io.github.agilesoftware5.systemacademy.submissions.domain.services.PaperExamPorts.TranscriptionEngine;
 import io.github.agilesoftware5.systemacademy.submissions.support.FakeAssessmentAccess;
 import io.github.agilesoftware5.systemacademy.submissions.support.InMemorySubmissionRepository;
+import io.github.agilesoftware5.systemacademy.submissions.support.StubAiServiceAccess;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -44,6 +45,8 @@ class RegisterPaperSubmissionCommandServiceImplTest {
     private List<TranscribedAnswer> transcription;
     private RegisterPaperSubmissionCommandServiceImpl service;
 
+    private final StubAiServiceAccess aiAccess = StubAiServiceAccess.enabled();
+
     @BeforeEach
     void setUp() {
         repository = new InMemorySubmissionRepository();
@@ -73,7 +76,7 @@ class RegisterPaperSubmissionCommandServiceImplTest {
                 return found;
             }
         };
-        service = new RegisterPaperSubmissionCommandServiceImpl(repository, access, students, engine, files);
+        service = new RegisterPaperSubmissionCommandServiceImpl(repository, access, students, engine, files, aiAccess);
     }
 
     private Command command(String code, PaperFile file) {
@@ -179,12 +182,24 @@ class RegisterPaperSubmissionCommandServiceImplTest {
             public Set<UUID> submissionsWithPaper(Collection<UUID> ids) {
                 return Set.of();
             }
-        });
+        }, StubAiServiceAccess.enabled());
 
         var result = failingService.handle(command("A0001", png()));
 
         assertTrue(result.isFailure());
         assertTrue(result.getError().message().contains("no se pudo leer el examen"));
+        assertFalse(repository.existsByAssessmentIdAndStudentId(assessmentId, studentId));
+        assertTrue(store.isEmpty());
+    }
+
+    @Test
+    void anUnpaidInstitutionCannotRegisterPaperExams() {
+        aiAccess.enabled = false;
+
+        var result = service.handle(command("A0001", png()));
+
+        assertTrue(result.isFailure());
+        assertEquals(io.github.agilesoftware5.systemacademy.shared.domain.ApplicationErrorCode.PAYMENT_REQUIRED, result.getError().code());
         assertFalse(repository.existsByAssessmentIdAndStudentId(assessmentId, studentId));
         assertTrue(store.isEmpty());
     }

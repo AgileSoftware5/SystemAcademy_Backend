@@ -22,7 +22,17 @@ public interface InstitutionCommandService {
     record NewCourse(String name, String subject, UUID teacherId, String code, String description) {
     }
 
+    /** Pago simulado: method es CARD, YAPE o TRANSFER; cardNumber solo aplica a CARD y nunca se guarda. */
+    record PaymentRequest(String method, String cardNumber) {
+    }
+
     Result<Institution> register(Registration registration);
+
+    /** El responsable paga el servicio (simulado). Un pago aprobado habilita la IA de la institución. */
+    Result<io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.PaymentRecord> pay(UUID ownerUserId, PaymentRequest request);
+
+    /** Solo el SUPERADMIN: pasa una institución validada de NO PAGADO a PAGADO. */
+    Result<Institution> enablePayment(UUID adminId, UUID institutionId);
 
     /** Solo el SUPERADMIN: valida la institución y registra su RUC. */
     Result<Institution> validate(UUID adminId, UUID institutionId, String ruc);
