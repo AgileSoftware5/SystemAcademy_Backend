@@ -17,7 +17,21 @@ public final class InstitutionResources {
 
     public record RegisterInstitutionResource(
             @NotBlank String institutionName, String kind, String address, String phone, String contactEmail,
-            @NotBlank String ownerFullName, @Email @NotBlank String ownerEmail, @NotBlank String password) {
+            @NotBlank String ownerFullName, @Email @NotBlank String ownerEmail, String botToken) {
+
+        @Override
+        public String toString() {
+            return "RegisterInstitutionResource[institutionName=" + institutionName + "]";
+        }
+    }
+
+    public record InstitutionDetailResource(InstitutionResource institution, List<MemberResource> members, long teachers, long students) {
+    }
+
+    public record RegistrationAcceptedResource(String message) {
+    }
+
+    public record ChangeMemberStatusResource(@NotBlank String status) {
     }
 
     public record InstitutionResource(UUID id, String name, String kind, String address, String phone, String contactEmail,
@@ -42,7 +56,7 @@ public final class InstitutionResources {
     public record RejectInstitutionResource(String reason) {
     }
 
-    public record CreateMemberResource(@NotBlank String fullName, @Email @NotBlank String email, @NotBlank String password,
+    public record CreateMemberResource(@NotBlank String fullName, @Email @NotBlank String email,
                                        @NotBlank String role, String studentCode) {
     }
 

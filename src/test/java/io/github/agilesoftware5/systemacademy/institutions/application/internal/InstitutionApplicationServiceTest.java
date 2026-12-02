@@ -5,9 +5,14 @@ import io.github.agilesoftware5.systemacademy.courses.application.commandservice
 import io.github.agilesoftware5.systemacademy.courses.domain.model.aggregates.Course;
 import io.github.agilesoftware5.systemacademy.courses.domain.model.commands.CreateCourseCommand;
 import io.github.agilesoftware5.systemacademy.courses.domain.model.valueobjects.Subject;
-import io.github.agilesoftware5.systemacademy.identity.application.commandservices.RegisterUserCommandService;
+import io.github.agilesoftware5.systemacademy.identity.application.commandservices.ChangeUserStatusCommandService;
+import io.github.agilesoftware5.systemacademy.identity.application.commandservices.InviteUserCommandService;
+import io.github.agilesoftware5.systemacademy.identity.application.commandservices.ResendActivationCommandService;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.aggregates.User;
-import io.github.agilesoftware5.systemacademy.identity.domain.model.commands.RegisterUserCommand;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.commands.ChangeUserStatusCommand;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.commands.InviteUserCommand;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.commands.ResendActivationCommand;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.UserStatus;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.Email;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.Role;
 import io.github.agilesoftware5.systemacademy.institutions.application.commandservices.InstitutionCommandService;
@@ -38,7 +43,9 @@ import static org.mockito.Mockito.when;
 class InstitutionApplicationServiceTest {
 
     private final InstitutionRepository institutions = mock(InstitutionRepository.class);
-    private final RegisterUserCommandService registerUser = mock(RegisterUserCommandService.class);
+    private final InviteUserCommandService inviteUser = mock(InviteUserCommandService.class);
+    private final ResendActivationCommandService resendActivation = mock(ResendActivationCommandService.class);
+    private final ChangeUserStatusCommandService changeStatus = mock(ChangeUserStatusCommandService.class);
     private final CreateCourseCommandService createCourse = mock(CreateCourseCommandService.class);
     private final ManageCourseMembersCommandService members = mock(ManageCourseMembersCommandService.class);
     private final org.springframework.context.ApplicationEventPublisher events = mock(org.springframework.context.ApplicationEventPublisher.class);
@@ -49,7 +56,7 @@ class InstitutionApplicationServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new InstitutionApplicationService(institutions, registerUser, createCourse, members, events);
+        service = new InstitutionApplicationService(institutions, inviteUser, resendActivation, changeStatus, createCourse, members, events);
         validated = Institution.register("Colegio San Martín", "COLEGIO", null, null, null, ownerId);
         validated.validate("20512345678", UUID.randomUUID(), Instant.now());
         when(institutions.findByOwner(ownerId)).thenReturn(Optional.of(validated));
@@ -59,8 +66,8 @@ class InstitutionApplicationServiceTest {
         return User.register(new Email(UUID.randomUUID() + "@colegio.pe"), "hash", "Persona " + role, role);
     }
 
-    private Registration registration(String password) {
-        return new Registration("Colegio Nuevo", "COLEGIO", "Av. 1", "999", null, "Rosa Díaz", "rosa@colegio.pe", password);
+    private Registration registration() {
+        return new Registration("Colegio Nuevo", "COLEGIO", "Av. 1", "999", null, "Rosa Díaz", "rosa@colegio.pe");
     }
 
     // ---- registro
@@ -68,32 +75,24 @@ class InstitutionApplicationServiceTest {
     @Test
     void registeringCreatesAnInstitutionOwnerAccountAndLeavesTheInstitutionPending() {
         var owner = user(Role.INSTITUTION);
-        when(registerUser.handle(any())).thenReturn(Result.success(owner));
+        when(inviteUser.handle(any())).thenReturn(Result.success(owner));
         when(institutions.save(any())).thenAnswer(i -> i.getArgument(0));
 
-        var result = service.register(registration("clave-segura-1"));
+        var result = service.register(registration());
 
         assertTrue(result.isSuccess());
         assertFalse(result.getValue().isValidated());
         assertEquals(owner.getId(), result.getValue().getOwnerUserId());
-        var captor = ArgumentCaptor.forClass(RegisterUserCommand.class);
-        verify(registerUser).handle(captor.capture());
+        var captor = ArgumentCaptor.forClass(InviteUserCommand.class);
+        verify(inviteUser).handle(captor.capture());
         assertEquals(Role.INSTITUTION, captor.getValue().role());
     }
 
     @Test
-    void registrationRejectsShortPasswordsWithoutCreatingAnything() {
-        var result = service.register(registration("corta"));
-
-        assertEquals(ApplicationErrorCode.VALIDATION_ERROR, result.getError().code());
-        verify(registerUser, never()).handle(any());
-    }
-
-    @Test
     void registrationFailsWhenTheEmailAlreadyExists() {
-        when(registerUser.handle(any())).thenReturn(Result.failure(io.github.agilesoftware5.systemacademy.shared.domain.ApplicationError.conflict("ya existe un usuario con ese email")));
+        when(inviteUser.handle(any())).thenReturn(Result.failure(io.github.agilesoftware5.systemacademy.shared.domain.ApplicationError.conflict("ya existe un usuario con ese email")));
 
-        var result = service.register(registration("clave-segura-1"));
+        var result = service.register(registration());
 
         assertEquals(ApplicationErrorCode.CONFLICT, result.getError().code());
         verify(institutions, never()).save(any());
@@ -141,14 +140,14 @@ class InstitutionApplicationServiceTest {
         when(institutions.findByOwner(pendingOwner)).thenReturn(Optional.of(
                 Institution.register("Pendiente", "COLEGIO", null, null, null, pendingOwner)));
 
-        var member = service.createMember(pendingOwner, new NewMember("Ana", "ana@x.pe", "clave-segura-1", "TEACHER", null));
+        var member = service.createMember(pendingOwner, new NewMember("Ana", "ana@x.pe", "TEACHER", null));
         var course = service.createCourse(pendingOwner, new NewCourse("Filosofía 1", "Filosofía", UUID.randomUUID(), null, null));
         var list = service.members(pendingOwner, null);
 
         assertEquals(ApplicationErrorCode.FORBIDDEN, member.getError().code());
         assertEquals(ApplicationErrorCode.FORBIDDEN, course.getError().code());
         assertEquals(ApplicationErrorCode.FORBIDDEN, list.getError().code());
-        verify(registerUser, never()).handle(any());
+        verify(inviteUser, never()).handle(any());
     }
 
     // ---- docentes y alumnos
@@ -156,10 +155,10 @@ class InstitutionApplicationServiceTest {
     @Test
     void creatingAStudentGeneratesACodeWhenNoneIsGiven() {
         var student = user(Role.STUDENT);
-        when(registerUser.handle(any())).thenReturn(Result.success(student));
+        when(inviteUser.handle(any())).thenReturn(Result.success(student));
         when(institutions.countStudents(validated.getId())).thenReturn(4);
 
-        var result = service.createMember(ownerId, new NewMember("Luis", "luis@x.pe", "clave-segura-1", "student", null));
+        var result = service.createMember(ownerId, new NewMember("Luis", "luis@x.pe", "student", null));
 
         assertTrue(result.isSuccess());
         assertEquals("A0005", result.getValue().studentCode());
@@ -169,10 +168,10 @@ class InstitutionApplicationServiceTest {
     @Test
     void aGivenStudentCodeIsNormalizedAndMustBeUniqueInTheInstitution() {
         when(institutions.existsStudentCode(validated.getId(), "MAT-2026-01")).thenReturn(false, true);
-        when(registerUser.handle(any())).thenReturn(Result.success(user(Role.STUDENT)));
+        when(inviteUser.handle(any())).thenReturn(Result.success(user(Role.STUDENT)));
 
-        var first = service.createMember(ownerId, new NewMember("Luis", "l@x.pe", "clave-segura-1", "STUDENT", "mat-2026-01"));
-        var second = service.createMember(ownerId, new NewMember("Eva", "e@x.pe", "clave-segura-1", "STUDENT", "MAT-2026-01"));
+        var first = service.createMember(ownerId, new NewMember("Luis", "l@x.pe", "STUDENT", "mat-2026-01"));
+        var second = service.createMember(ownerId, new NewMember("Eva", "e@x.pe", "STUDENT", "MAT-2026-01"));
 
         assertEquals("MAT-2026-01", first.getValue().studentCode());
         assertEquals(ApplicationErrorCode.CONFLICT, second.getError().code());
@@ -181,9 +180,9 @@ class InstitutionApplicationServiceTest {
     @Test
     void creatingATeacherHasNoStudentCode() {
         var teacher = user(Role.TEACHER);
-        when(registerUser.handle(any())).thenReturn(Result.success(teacher));
+        when(inviteUser.handle(any())).thenReturn(Result.success(teacher));
 
-        var result = service.createMember(ownerId, new NewMember("Marta", "m@x.pe", "clave-segura-1", "TEACHER", "A1234"));
+        var result = service.createMember(ownerId, new NewMember("Marta", "m@x.pe", "TEACHER", "A1234"));
 
         assertNull(result.getValue().studentCode());
         verify(institutions).addMember(teacher.getId(), validated.getId(), null);
@@ -192,10 +191,10 @@ class InstitutionApplicationServiceTest {
     @Test
     void anInstitutionCannotCreateAdminsOrOtherInstitutions() {
         for (String role : new String[]{"ADMIN", "INSTITUTION", "ROOT", ""}) {
-            var result = service.createMember(ownerId, new NewMember("X", "x@x.pe", "clave-segura-1", role, null));
+            var result = service.createMember(ownerId, new NewMember("X", "x@x.pe", role, null));
             assertEquals(ApplicationErrorCode.VALIDATION_ERROR, result.getError().code(), role);
         }
-        verify(registerUser, never()).handle(any());
+        verify(inviteUser, never()).handle(any());
     }
 
     // ---- cursos
@@ -387,5 +386,175 @@ class InstitutionApplicationServiceTest {
                 service.enablePayment(UUID.randomUUID(), pending.getId()).getError().code());
         assertEquals(io.github.agilesoftware5.systemacademy.shared.domain.ApplicationErrorCode.CONFLICT,
                 service.enablePayment(UUID.randomUUID(), validated.getId()).getError().code());
+    }
+
+    // ---- invitaciones, eventos y gestión de miembros
+
+    private <T> T publishedEvent(Class<T> type) {
+        var captor = ArgumentCaptor.forClass(Object.class);
+        verify(events, org.mockito.Mockito.atLeastOnce()).publishEvent(captor.capture());
+        return captor.getAllValues().stream().filter(type::isInstance).map(type::cast).findFirst().orElseThrow();
+    }
+
+    @Test
+    void registeringInvitesTheOwnerWithoutPasswordAndAnnouncesTheNewInstitution() {
+        var owner = user(Role.INSTITUTION);
+        when(inviteUser.handle(any())).thenReturn(Result.success(owner));
+        when(institutions.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        service.register(registration());
+
+        var captor = ArgumentCaptor.forClass(InviteUserCommand.class);
+        verify(inviteUser).handle(captor.capture());
+        assertEquals("rosa@colegio.pe", captor.getValue().email());
+        assertEquals(Role.INSTITUTION, captor.getValue().role());
+        assertNull(captor.getValue().inviterLabel());
+        var event = publishedEvent(io.github.agilesoftware5.systemacademy.shared.domain.events.InstitutionRegisteredEvent.class);
+        assertEquals("Colegio Nuevo", event.institutionName());
+        assertEquals(owner.getEmail().value(), event.ownerEmail());
+    }
+
+    @Test
+    void anExistingOwnerEmailAnnouncesNothing() {
+        when(inviteUser.handle(any())).thenReturn(Result.failure(
+                io.github.agilesoftware5.systemacademy.shared.domain.ApplicationError.conflict("ya existe un usuario con ese email")));
+
+        service.register(registration());
+
+        verify(events, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void creatingAMemberInvitesThemInNameOfTheInstitution() {
+        var teacher = user(Role.TEACHER);
+        when(inviteUser.handle(any())).thenReturn(Result.success(teacher));
+
+        service.createMember(ownerId, new NewMember("Marta", "m@x.pe", "TEACHER", null));
+
+        var captor = ArgumentCaptor.forClass(InviteUserCommand.class);
+        verify(inviteUser).handle(captor.capture());
+        assertEquals("Colegio San Martín", captor.getValue().inviterLabel());
+        assertEquals(Role.TEACHER, captor.getValue().role());
+    }
+
+    @Test
+    void validatingAnnouncesTheDecisionToTheOwner() {
+        var pendingOwner = UUID.randomUUID();
+        var pending = Institution.register("Colegio Nuevo", "COLEGIO", null, null, null, pendingOwner);
+        when(institutions.findById(pending.getId())).thenReturn(Optional.of(pending));
+        when(institutions.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(institutions.findOwnerContact(pendingOwner)).thenReturn(Optional.of(new String[]{"Rosa Díaz", "rosa@colegio.pe"}));
+
+        var result = service.validate(UUID.randomUUID(), pending.getId(), "20512345678");
+
+        assertTrue(result.isSuccess());
+        var event = publishedEvent(io.github.agilesoftware5.systemacademy.shared.domain.events.InstitutionValidatedEvent.class);
+        assertEquals("Colegio Nuevo", event.institutionName());
+        assertEquals("rosa@colegio.pe", event.ownerEmail());
+        assertEquals("Rosa Díaz", event.ownerFullName());
+    }
+
+    @Test
+    void aFailedValidationAnnouncesNothing() {
+        var pendingOwner = UUID.randomUUID();
+        var pending = Institution.register("Colegio Nuevo", "COLEGIO", null, null, null, pendingOwner);
+        when(institutions.findById(pending.getId())).thenReturn(Optional.of(pending));
+
+        var result = service.validate(UUID.randomUUID(), pending.getId(), "123");
+
+        assertTrue(result.isFailure());
+        verify(events, never()).publishEvent(any(Object.class));
+    }
+
+    @Test
+    void rejectingAnnouncesTheReason() {
+        var pendingOwner = UUID.randomUUID();
+        var pending = Institution.register("Colegio Nuevo", "COLEGIO", null, null, null, pendingOwner);
+        when(institutions.findById(pending.getId())).thenReturn(Optional.of(pending));
+        when(institutions.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(institutions.findOwnerContact(pendingOwner)).thenReturn(Optional.of(new String[]{"Rosa Díaz", "rosa@colegio.pe"}));
+
+        service.reject(UUID.randomUUID(), pending.getId(), "No pudimos comunicarnos con la institución");
+
+        var event = publishedEvent(io.github.agilesoftware5.systemacademy.shared.domain.events.InstitutionRejectedEvent.class);
+        assertEquals("No pudimos comunicarnos con la institución", event.reason());
+        assertEquals("rosa@colegio.pe", event.ownerEmail());
+    }
+
+    private UUID memberOf(UUID institutionId) {
+        var memberId = UUID.randomUUID();
+        when(institutions.findMember(memberId)).thenReturn(Optional.of(new InstitutionMember(memberId, institutionId, null)));
+        return memberId;
+    }
+
+    @Test
+    void resendingAnActivationUsesTheInstitutionNameAsInviter() {
+        var memberId = memberOf(validated.getId());
+        var invited = user(Role.STUDENT);
+        when(resendActivation.handle(any())).thenReturn(Result.success(invited));
+
+        var result = service.resendMemberActivation(ownerId, memberId);
+
+        assertTrue(result.isSuccess());
+        var captor = ArgumentCaptor.forClass(ResendActivationCommand.class);
+        verify(resendActivation).handle(captor.capture());
+        assertEquals(memberId, captor.getValue().userId());
+        assertEquals("Colegio San Martín", captor.getValue().inviterLabel());
+    }
+
+    @Test
+    void anInstitutionCannotResendOrChangeTheStatusOfAnotherInstitutionsMember() {
+        var foreign = memberOf(UUID.randomUUID());
+
+        var resend = service.resendMemberActivation(ownerId, foreign);
+        var status = service.changeMemberStatus(ownerId, foreign, "SUSPENDED");
+
+        assertEquals(ApplicationErrorCode.NOT_FOUND, resend.getError().code());
+        assertEquals(ApplicationErrorCode.NOT_FOUND, status.getError().code());
+        verify(resendActivation, never()).handle(any());
+        verify(changeStatus, never()).handle(any());
+    }
+
+    @Test
+    void anUnknownMemberIsNotFound() {
+        var unknown = UUID.randomUUID();
+        when(institutions.findMember(unknown)).thenReturn(Optional.empty());
+
+        assertEquals(ApplicationErrorCode.NOT_FOUND, service.changeMemberStatus(ownerId, unknown, "ACTIVE").getError().code());
+    }
+
+    @Test
+    void aPendingInstitutionCannotManageMembers() {
+        var pendingOwner = UUID.randomUUID();
+        when(institutions.findByOwner(pendingOwner)).thenReturn(Optional.of(Institution.register("Pendiente", "COLEGIO", null, null, null, pendingOwner)));
+
+        assertEquals(ApplicationErrorCode.FORBIDDEN, service.changeMemberStatus(pendingOwner, UUID.randomUUID(), "SUSPENDED").getError().code());
+        assertEquals(ApplicationErrorCode.FORBIDDEN, service.resendMemberActivation(pendingOwner, UUID.randomUUID()).getError().code());
+    }
+
+    @Test
+    void suspendingAMemberDelegatesWithTheOwnerAsActor() {
+        var memberId = memberOf(validated.getId());
+        var student = user(Role.STUDENT);
+        when(changeStatus.handle(any())).thenReturn(Result.success(student));
+
+        var result = service.changeMemberStatus(ownerId, memberId, "suspended");
+
+        assertTrue(result.isSuccess());
+        var captor = ArgumentCaptor.forClass(ChangeUserStatusCommand.class);
+        verify(changeStatus).handle(captor.capture());
+        assertEquals(ownerId, captor.getValue().actorId());
+        assertEquals(memberId, captor.getValue().targetId());
+        assertEquals(UserStatus.SUSPENDED, captor.getValue().status());
+    }
+
+    @Test
+    void anInvalidStatusIsRejectedBeforeReachingIdentity() {
+        var memberId = memberOf(validated.getId());
+
+        var result = service.changeMemberStatus(ownerId, memberId, "DELETED");
+
+        assertEquals(ApplicationErrorCode.VALIDATION_ERROR, result.getError().code());
+        verify(changeStatus, never()).handle(any());
     }
 }

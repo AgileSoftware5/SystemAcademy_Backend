@@ -33,6 +33,14 @@ app:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
     full-name: ${ADMIN_FULL_NAME:Administrador}
+  mfa:
+    # Cifra los secretos de la app autenticadora. 32 bytes en base64; cada perfil define el suyo.
+    issuer: Criteria
+    challenge-minutes: 5
+  bot-protection:
+    # OFF | TURNSTILE. Con TURNSTILE el registro público exige el desafío de Cloudflare (clave secreta en TURNSTILE_SECRET_KEY).
+    mode: ${BOT_PROTECTION_MODE:OFF}
+    secret: ${TURNSTILE_SECRET_KEY:}
   cors:
     # Orígenes del front permitidos, separados por coma. Cada perfil define el suyo.
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}

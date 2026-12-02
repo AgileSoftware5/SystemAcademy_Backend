@@ -25,6 +25,9 @@ import io.github.agilesoftware5.systemacademy.shared.infrastructure.config.Secur
 import io.github.agilesoftware5.systemacademy.shared.interfaces.rest.GlobalExceptionHandler;
 import io.github.agilesoftware5.systemacademy.shared.interfaces.rest.JsonAuthenticationEntryPoint;
 import jakarta.servlet.Filter;
+import io.github.agilesoftware5.systemacademy.identity.application.commandservices.VerifyMfaLoginCommandService;
+import io.github.agilesoftware5.systemacademy.identity.application.queryservices.MfaQueryService;
+import io.github.agilesoftware5.systemacademy.shared.application.ratelimit.RateLimiter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -94,6 +97,15 @@ class AdminUserControllerSecurityTest {
     UserRepository userRepository;
 
     @MockitoBean
+    VerifyMfaLoginCommandService verifyMfaLoginCommandService;
+
+    @MockitoBean
+    MfaQueryService mfaQueryService;
+
+    @MockitoBean
+    RateLimiter rateLimiter;
+
+    @MockitoBean
     ChangeUserStatusCommandService changeUserStatusCommandService;
 
     @MockitoBean
@@ -104,7 +116,8 @@ class AdminUserControllerSecurityTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(securityFilterChain).build();
-        when(userRepository.isActive(any())).thenReturn(true);
+        when(mfaQueryService.status(any())).thenReturn(new MfaQueryService.MfaStatus(false, 0));
+        when(userRepository.findSessionState(any())).thenReturn(java.util.Optional.of(new io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.SessionState(true, null)));
     }
 
     private String bearer(Role role) {
@@ -119,43 +132,16 @@ class AdminUserControllerSecurityTest {
     }
 
     @Test
-    void adminCreatesATeacher() throws Exception {
-        var created = User.register(new Email("nuevo@academia.edu"), "hash", "Nuevo Docente", Role.TEACHER);
-        when(registerUserCommandService.handle(any(RegisterUserCommand.class))).thenReturn(Result.success(created));
-
+    void creatingUsersThroughTheAdminApiNoLongerExists() throws Exception {
         mvc.perform(post("/api/v1/admin/users").header("Authorization", bearer(Role.ADMIN))
                         .contentType("application/json").content(NEW_TEACHER))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.role").value("TEACHER"))
-                .andExpect(jsonPath("$.passwordHash").doesNotExist());
-    }
-
-    @Test
-    void adminCannotCreateAnotherAdminThroughTheApi() throws Exception {
-        var body = NEW_TEACHER.replace("TEACHER", "ADMIN");
-
-        mvc.perform(post("/api/v1/admin/users").header("Authorization", bearer(Role.ADMIN))
-                        .contentType("application/json").content(body))
-                .andExpect(status().is4xxClientError());
-        verify(registerUserCommandService, never()).handle(any());
-    }
-
-    @Test
-    void unknownRoleIsRejected() throws Exception {
-        var body = NEW_TEACHER.replace("TEACHER", "DIRECTOR");
-
-        mvc.perform(post("/api/v1/admin/users").header("Authorization", bearer(Role.ADMIN))
-                        .contentType("application/json").content(body))
-                .andExpect(status().is4xxClientError());
+                .andExpect(status().isMethodNotAllowed());
         verify(registerUserCommandService, never()).handle(any());
     }
 
     @Test
     void teacherAndStudentAreForbidden() throws Exception {
         for (Role role : List.of(Role.TEACHER, Role.STUDENT)) {
-            mvc.perform(post("/api/v1/admin/users").header("Authorization", bearer(role))
-                            .contentType("application/json").content(NEW_TEACHER))
-                    .andExpect(status().isForbidden());
             mvc.perform(get("/api/v1/admin/users").header("Authorization", bearer(role)))
                     .andExpect(status().isForbidden());
         }
@@ -232,7 +218,7 @@ class AdminUserControllerSecurityTest {
 
     @Test
     void aTokenOfASuspendedAccountIsRejectedEvenIfStillValid() throws Exception {
-        when(userRepository.isActive(any())).thenReturn(false);
+        when(userRepository.findSessionState(any())).thenReturn(java.util.Optional.of(new io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.SessionState(false, null)));
 
         mvc.perform(get("/api/v1/admin/users").header("Authorization", bearer(Role.ADMIN)))
                 .andExpect(status().isUnauthorized());

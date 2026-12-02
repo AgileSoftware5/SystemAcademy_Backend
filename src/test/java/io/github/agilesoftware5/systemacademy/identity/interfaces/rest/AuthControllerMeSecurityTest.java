@@ -16,6 +16,9 @@ import io.github.agilesoftware5.systemacademy.identity.infrastructure.security.J
 import io.github.agilesoftware5.systemacademy.shared.infrastructure.config.SecurityConfig;
 import io.github.agilesoftware5.systemacademy.shared.interfaces.rest.JsonAuthenticationEntryPoint;
 import jakarta.servlet.Filter;
+import io.github.agilesoftware5.systemacademy.identity.application.commandservices.VerifyMfaLoginCommandService;
+import io.github.agilesoftware5.systemacademy.identity.application.queryservices.MfaQueryService;
+import io.github.agilesoftware5.systemacademy.shared.application.ratelimit.RateLimiter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -80,17 +83,44 @@ class AuthControllerMeSecurityTest {
     @MockitoBean
     UserRepository userRepository;
 
+    @MockitoBean
+    VerifyMfaLoginCommandService verifyMfaLoginCommandService;
+
+    @MockitoBean
+    MfaQueryService mfaQueryService;
+
+    @MockitoBean
+    RateLimiter rateLimiter;
+
     @BeforeEach
     void setUp() {
         // Solo la cadena de Spring Security, como en la app: el filtro JWT corre dentro de ella una sola vez.
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(securityFilterChain).build();
-        when(userRepository.isActive(any())).thenReturn(true);
+        when(mfaQueryService.status(any())).thenReturn(new MfaQueryService.MfaStatus(false, 0));
+        when(userRepository.findSessionState(any())).thenReturn(java.util.Optional.of(new io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.SessionState(true, null)));
     }
 
     private final User user = User.register(new Email("ana@academia.edu"), "hash", "Ana Pérez", Role.TEACHER);
 
     private String bearer() {
         return "Bearer " + jwtService.generate(user.getId().toString(), user.getRole().name());
+    }
+
+    @Test
+    void aTokenIssuedBeforeAPasswordChangeIsRejected() throws Exception {
+        when(userQueryService.handle(new GetCurrentUserQuery(user.getId()))).thenReturn(Optional.of(user));
+        var token = bearer();
+        when(userRepository.findSessionState(any())).thenReturn(Optional.of(new io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.SessionState(true, java.time.Instant.now().plusSeconds(120))));
+
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", token)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aTokenIssuedAfterAPasswordChangeIsAccepted() throws Exception {
+        when(userQueryService.handle(new GetCurrentUserQuery(user.getId()))).thenReturn(Optional.of(user));
+        when(userRepository.findSessionState(any())).thenReturn(Optional.of(new io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.SessionState(true, java.time.Instant.now().minusSeconds(120))));
+
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", bearer())).andExpect(status().isOk());
     }
 
     @Test

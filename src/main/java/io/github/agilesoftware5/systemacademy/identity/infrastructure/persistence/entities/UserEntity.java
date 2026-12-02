@@ -10,6 +10,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Entity
@@ -22,7 +23,7 @@ public class UserEntity extends AuditableEntity {
     @Column(nullable = false, unique = true)
     private String email;
 
-    @Column(name = "password_hash", nullable = false)
+    @Column(name = "password_hash")
     private String passwordHash;
 
     @Column(name = "full_name", nullable = false)
@@ -36,17 +37,21 @@ public class UserEntity extends AuditableEntity {
     @Column(nullable = false, length = 20)
     private UserStatus status;
 
+    @Column(name = "password_changed_at")
+    private Instant passwordChangedAt;
+
     protected UserEntity() {
         // requerido por JPA
     }
 
-    public UserEntity(UUID id, String email, String passwordHash, String fullName, Role role, UserStatus status) {
+    public UserEntity(UUID id, String email, String passwordHash, String fullName, Role role, UserStatus status, Instant passwordChangedAt) {
         this.id = id;
         this.email = email;
         this.passwordHash = passwordHash;
         this.fullName = fullName;
         this.role = role;
         this.status = status;
+        this.passwordChangedAt = passwordChangedAt;
     }
 
     public UUID getId() {
@@ -71,5 +76,9 @@ public class UserEntity extends AuditableEntity {
 
     public UserStatus getStatus() {
         return status;
+    }
+
+    public Instant getPasswordChangedAt() {
+        return passwordChangedAt;
     }
 }

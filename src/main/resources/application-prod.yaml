@@ -32,6 +32,17 @@ grading:
     timeout-seconds: 90
 
 app:
+  mfa:
+    encryption-key: ${MFA_ENCRYPTION_KEY}
+  notifications:
+    mode: RESEND
+    environment: prod
+    api-key: ${RESEND_API_KEY}
+    from-name: Criteria
+    from-address: criteria@angelanampa.dev
+    frontend-base-url: ${FRONTEND_BASE_URL:https://criteria.angelanampa.dev}
+    admin-inbox: ${NOTIFICATIONS_ADMIN_INBOX:}
+    reply-to: ${NOTIFICATIONS_REPLY_TO:}
   jwt:
     secret: ${JWT_SECRET}
     expiration-minutes: ${JWT_EXPIRATION_MINUTES:60}

@@ -5,8 +5,14 @@ import io.github.agilesoftware5.systemacademy.courses.application.commandservice
 import io.github.agilesoftware5.systemacademy.courses.domain.model.aggregates.Course;
 import io.github.agilesoftware5.systemacademy.courses.domain.model.commands.CreateCourseCommand;
 import io.github.agilesoftware5.systemacademy.courses.domain.model.valueobjects.Subject;
-import io.github.agilesoftware5.systemacademy.identity.application.commandservices.RegisterUserCommandService;
-import io.github.agilesoftware5.systemacademy.identity.domain.model.commands.RegisterUserCommand;
+import io.github.agilesoftware5.systemacademy.identity.application.commandservices.ChangeUserStatusCommandService;
+import io.github.agilesoftware5.systemacademy.identity.application.commandservices.InviteUserCommandService;
+import io.github.agilesoftware5.systemacademy.identity.application.commandservices.ResendActivationCommandService;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.aggregates.User;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.commands.ChangeUserStatusCommand;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.commands.InviteUserCommand;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.commands.ResendActivationCommand;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.UserStatus;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.Role;
 import io.github.agilesoftware5.systemacademy.institutions.application.commandservices.InstitutionCommandService;
 import io.github.agilesoftware5.systemacademy.institutions.application.queryservices.InstitutionQueryService;
@@ -24,6 +30,9 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.PaymentRecord;
 import io.github.agilesoftware5.systemacademy.shared.domain.events.InstitutionPaidEvent;
+import io.github.agilesoftware5.systemacademy.shared.domain.events.InstitutionRegisteredEvent;
+import io.github.agilesoftware5.systemacademy.shared.domain.events.InstitutionRejectedEvent;
+import io.github.agilesoftware5.systemacademy.shared.domain.events.InstitutionValidatedEvent;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -36,19 +45,23 @@ import java.util.UUID;
 public class InstitutionApplicationService implements InstitutionCommandService, InstitutionQueryService {
 
     private static final Logger log = LoggerFactory.getLogger(InstitutionApplicationService.class);
-    static final int MIN_PASSWORD_LENGTH = 8;
 
     private final InstitutionRepository institutions;
-    private final RegisterUserCommandService registerUser;
+    private final InviteUserCommandService inviteUser;
+    private final ResendActivationCommandService resendActivation;
+    private final ChangeUserStatusCommandService changeUserStatus;
     private final CreateCourseCommandService createCourse;
     private final ManageCourseMembersCommandService courseMembers;
     private final ApplicationEventPublisher events;
 
-    public InstitutionApplicationService(InstitutionRepository institutions, RegisterUserCommandService registerUser,
+    public InstitutionApplicationService(InstitutionRepository institutions, InviteUserCommandService inviteUser,
+                                         ResendActivationCommandService resendActivation, ChangeUserStatusCommandService changeUserStatus,
                                          CreateCourseCommandService createCourse, ManageCourseMembersCommandService courseMembers,
                                          ApplicationEventPublisher events) {
         this.institutions = institutions;
-        this.registerUser = registerUser;
+        this.inviteUser = inviteUser;
+        this.resendActivation = resendActivation;
+        this.changeUserStatus = changeUserStatus;
         this.createCourse = createCourse;
         this.courseMembers = courseMembers;
         this.events = events;
@@ -59,19 +72,18 @@ public class InstitutionApplicationService implements InstitutionCommandService,
     @Override
     @Transactional
     public Result<Institution> register(Registration r) {
-        if (r.password() == null || r.password().length() < MIN_PASSWORD_LENGTH) {
-            return Result.failure(ApplicationError.validationError("la contraseña debe tener al menos " + MIN_PASSWORD_LENGTH + " caracteres"));
-        }
         if (r.institutionName() == null || r.institutionName().isBlank()) {
             return Result.failure(ApplicationError.validationError("el nombre de la institución no puede estar vacío"));
         }
-        var user = registerUser.handle(new RegisterUserCommand(r.ownerEmail(), r.password(), r.ownerFullName(), Role.INSTITUTION));
+        var user = inviteUser.handle(new InviteUserCommand(r.ownerEmail(), r.ownerFullName(), Role.INSTITUTION, null));
         if (user.isFailure()) {
             return Result.failure(user.getError());
         }
         try {
             var institution = institutions.save(Institution.register(r.institutionName(), r.kind(), r.address(), r.phone(),
                     r.contactEmail(), user.getValue().getId()));
+            events.publishEvent(new InstitutionRegisteredEvent(institution.getId(), institution.getName(), institution.getKind(),
+                    user.getValue().getFullName(), user.getValue().getEmail().value()));
             log.info("institución registrada id={} estado={}", institution.getId(), institution.getStatus());
             return Result.success(institution);
         } catch (IllegalArgumentException ex) {
@@ -81,6 +93,7 @@ public class InstitutionApplicationService implements InstitutionCommandService,
     }
 
     @Override
+    @Transactional
     public Result<Institution> validate(UUID adminId, UUID institutionId, String ruc) {
         var institution = institutions.findById(institutionId).orElse(null);
         if (institution == null) {
@@ -92,6 +105,8 @@ public class InstitutionApplicationService implements InstitutionCommandService,
                 return Result.failure(ApplicationError.conflict("ya existe una institución validada con ese RUC"));
             }
             var saved = institutions.save(institution);
+            institutions.findOwnerContact(saved.getOwnerUserId()).ifPresent(owner -> events.publishEvent(
+                    new InstitutionValidatedEvent(saved.getId(), saved.getName(), owner[0], owner[1], saved.getValidatedAt())));
             log.info("institución validada id={} por admin={}", institutionId, adminId);
             return Result.success(saved);
         } catch (IllegalArgumentException ex) {
@@ -102,6 +117,7 @@ public class InstitutionApplicationService implements InstitutionCommandService,
     }
 
     @Override
+    @Transactional
     public Result<Institution> reject(UUID adminId, UUID institutionId, String reason) {
         var institution = institutions.findById(institutionId).orElse(null);
         if (institution == null) {
@@ -109,7 +125,10 @@ public class InstitutionApplicationService implements InstitutionCommandService,
         }
         try {
             institution.reject(reason, adminId, Instant.now());
-            return Result.success(institutions.save(institution));
+            var saved = institutions.save(institution);
+            institutions.findOwnerContact(saved.getOwnerUserId()).ifPresent(owner -> events.publishEvent(
+                    new InstitutionRejectedEvent(saved.getId(), saved.getName(), owner[0], owner[1], saved.getRejectionReason(), saved.getValidatedAt())));
+            return Result.success(saved);
         } catch (IllegalStateException ex) {
             return Result.failure(ApplicationError.conflict(ex.getMessage()));
         }
@@ -228,9 +247,6 @@ public class InstitutionApplicationService implements InstitutionCommandService,
         if (role != Role.TEACHER && role != Role.STUDENT) {
             return Result.failure(ApplicationError.validationError("role debe ser TEACHER o STUDENT"));
         }
-        if (m.password() == null || m.password().length() < MIN_PASSWORD_LENGTH) {
-            return Result.failure(ApplicationError.validationError("la contraseña debe tener al menos " + MIN_PASSWORD_LENGTH + " caracteres"));
-        }
         String code = null;
         if (role == Role.STUDENT) {
             var resolved = resolveStudentCode(institution.getId(), m.studentCode());
@@ -239,7 +255,7 @@ public class InstitutionApplicationService implements InstitutionCommandService,
             }
             code = resolved.getValue();
         }
-        var user = registerUser.handle(new RegisterUserCommand(m.email(), m.password(), m.fullName(), role));
+        var user = inviteUser.handle(new InviteUserCommand(m.email(), m.fullName(), role, institution.getName()));
         if (user.isFailure()) {
             return Result.failure(user.getError());
         }
@@ -248,6 +264,53 @@ public class InstitutionApplicationService implements InstitutionCommandService,
         log.info("miembro creado institución={} rol={} userId={}", institution.getId(), role, created.getId());
         return Result.success(new MemberView(created.getId(), created.getFullName(), created.getEmail().value(),
                 role.name(), created.getStatus().name(), code));
+    }
+
+    @Override
+    @Transactional
+    public Result<MemberView> resendMemberActivation(UUID ownerUserId, UUID memberUserId) {
+        var gate = requireMember(ownerUserId, memberUserId);
+        if (gate.isFailure()) {
+            return Result.failure(gate.getError());
+        }
+        var institution = gate.getValue();
+        var result = resendActivation.handle(new ResendActivationCommand(memberUserId, institution.getName()));
+        return result.isFailure() ? Result.failure(result.getError()) : Result.success(memberView(result.getValue()));
+    }
+
+    @Override
+    @Transactional
+    public Result<MemberView> changeMemberStatus(UUID ownerUserId, UUID memberUserId, String status) {
+        var gate = requireMember(ownerUserId, memberUserId);
+        if (gate.isFailure()) {
+            return Result.failure(gate.getError());
+        }
+        UserStatus target;
+        try {
+            target = UserStatus.valueOf(status == null ? "" : status.trim().toUpperCase());
+        } catch (IllegalArgumentException ex) {
+            return Result.failure(ApplicationError.validationError("status debe ser ACTIVE o SUSPENDED"));
+        }
+        var result = changeUserStatus.handle(new ChangeUserStatusCommand(ownerUserId, memberUserId, target));
+        return result.isFailure() ? Result.failure(result.getError()) : Result.success(memberView(result.getValue()));
+    }
+
+    /** La institución solo puede actuar sobre sus propios miembros; para cualquier otro la respuesta es la misma que si no existiera. */
+    private Result<Institution> requireMember(UUID ownerUserId, UUID memberUserId) {
+        var gate = requireValidated(ownerUserId);
+        if (gate.isFailure()) {
+            return gate;
+        }
+        var member = institutions.findMember(memberUserId);
+        if (member.isEmpty() || !member.get().institutionId().equals(gate.getValue().getId())) {
+            return Result.failure(ApplicationError.notFound("miembro no encontrado"));
+        }
+        return gate;
+    }
+
+    private MemberView memberView(User user) {
+        return new MemberView(user.getId(), user.getFullName(), user.getEmail().value(), user.getRole().name(), user.getStatus().name(),
+                institutions.studentCodes(List.of(user.getId())).get(user.getId()));
     }
 
     private Result<String> resolveStudentCode(UUID institutionId, String requested) {
@@ -360,6 +423,13 @@ public class InstitutionApplicationService implements InstitutionCommandService,
     @Override
     public Optional<OwnerContact> ownerContact(UUID ownerUserId) {
         return institutions.findOwnerContact(ownerUserId).map(c -> new OwnerContact(c[0], c[1]));
+    }
+
+    @Override
+    public Result<InstitutionDetail> detail(UUID institutionId) {
+        return institutions.findById(institutionId)
+                .map(institution -> Result.success(new InstitutionDetail(institution, institutions.listMembers(institution.getId(), null))))
+                .orElseGet(() -> Result.failure(ApplicationError.notFound("institución no encontrada")));
     }
 
     @Override

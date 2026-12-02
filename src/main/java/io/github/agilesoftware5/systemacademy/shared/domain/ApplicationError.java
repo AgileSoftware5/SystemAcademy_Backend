@@ -34,6 +34,10 @@ public record ApplicationError(ApplicationErrorCode code, String message) {
         return new ApplicationError(ApplicationErrorCode.PAYMENT_REQUIRED, message);
     }
 
+    public static ApplicationError tooManyRequests(String message) {
+        return new ApplicationError(ApplicationErrorCode.TOO_MANY_REQUESTS, message);
+    }
+
     public static ApplicationError unexpected(String message) {
         return new ApplicationError(ApplicationErrorCode.UNEXPECTED, message);
     }

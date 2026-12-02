@@ -30,6 +30,12 @@ public interface InstitutionQueryService {
 
     Optional<OwnerContact> ownerContact(UUID ownerUserId);
 
+    /** Institución con todos sus docentes y alumnos, para que el SUPERADMIN la revise y, si hace falta, suspenda una cuenta. */
+    record InstitutionDetail(Institution institution, List<MemberView> members) {
+    }
+
+    Result<InstitutionDetail> detail(UUID institutionId);
+
     Result<List<MemberView>> members(UUID ownerUserId, String roleOrNull);
 
     Result<List<InstitutionCourseView>> courses(UUID ownerUserId);
