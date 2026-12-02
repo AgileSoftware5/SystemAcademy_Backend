@@ -12,6 +12,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Map;
 
 public class MustacheEmailTemplateRenderer implements EmailTemplateRenderer {
@@ -22,8 +23,10 @@ public class MustacheEmailTemplateRenderer implements EmailTemplateRenderer {
     }
 
     private final Map<EmailTemplate, Compiled> templates = new EnumMap<>(EmailTemplate.class);
+    private final String assetsUrl;
 
-    public MustacheEmailTemplateRenderer() {
+    public MustacheEmailTemplateRenderer(String assetsUrl) {
+        this.assetsUrl = assetsUrl.endsWith("/") ? assetsUrl.substring(0, assetsUrl.length() - 1) : assetsUrl;
         var escaping = Mustache.compiler();
         var plain = Mustache.compiler().escapeHTML(false);
         for (EmailTemplate template : EmailTemplate.values()) {
@@ -37,11 +40,13 @@ public class MustacheEmailTemplateRenderer implements EmailTemplateRenderer {
     @Override
     public RenderedEmail render(EmailTemplate template, Map<String, String> variables) {
         var compiled = templates.get(template);
+        var model = new HashMap<String, String>(variables);
+        model.put("assetsUrl", assetsUrl);
         try {
             return new RenderedEmail(
-                    compiled.subject().execute(variables),
-                    compiled.html().execute(variables),
-                    compiled.text().execute(variables));
+                    compiled.subject().execute(model),
+                    compiled.html().execute(model),
+                    compiled.text().execute(model));
         } catch (MustacheException ex) {
             throw new TemplateRenderingException("no se pudo renderizar la plantilla " + template + ": " + ex.getMessage(), ex);
         }

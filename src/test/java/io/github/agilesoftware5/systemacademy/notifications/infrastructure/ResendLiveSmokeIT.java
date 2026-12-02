@@ -41,7 +41,7 @@ class ResendLiveSmokeIT {
         var properties = new NotificationsProperties(Mode.RESEND, "dev", System.getenv("RESEND_API_KEY"), "Criteria Dev",
                 "criteria-dev@angelanampa.dev", "[DEV] ", List.of(), 1, 500, 15, "https://criteria.angelanampa.dev", "", "");
         var sender = new ResendEmailSender(new Resend(properties.apiKey()).emails()::send, properties, millis -> { });
-        var renderer = new MustacheEmailTemplateRenderer();
+        var renderer = new MustacheEmailTemplateRenderer("https://criteria.angelanampa.dev");
 
         String recipient = System.getenv().getOrDefault("RESEND_TEST_RECIPIENT", "delivered@resend.dev");
         String only = System.getenv().getOrDefault("RESEND_TEST_TEMPLATES", "");

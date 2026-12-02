@@ -32,8 +32,8 @@ public class UserInvitedEventHandler {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(UserInvitedEvent event) {
         String intro = event.inviterLabel() == null || event.inviterLabel().isBlank()
-                ? "Se creó una cuenta para ti en Criteria."
-                : event.inviterLabel().trim() + " creó una cuenta para ti en Criteria.";
+                ? "Te creamos una cuenta en Criteria."
+                : event.inviterLabel().trim() + " te creó una cuenta en Criteria.";
         emails.handle(new SendEmailCommand(EmailTemplate.ACTIVATE_ACCOUNT, event.email(), Map.of(
                 "fullName", event.fullName(),
                 "intro", intro,

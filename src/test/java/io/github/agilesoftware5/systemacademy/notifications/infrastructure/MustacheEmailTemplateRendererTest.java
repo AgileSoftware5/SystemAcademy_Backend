@@ -12,7 +12,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class MustacheEmailTemplateRendererTest {
 
-    private final MustacheEmailTemplateRenderer renderer = new MustacheEmailTemplateRenderer();
+    private final MustacheEmailTemplateRenderer renderer = new MustacheEmailTemplateRenderer("https://criteria.angelanampa.dev");
 
     @Test
     void escapesUserDataInTheHtmlPart() {
@@ -112,6 +112,18 @@ class MustacheEmailTemplateRendererTest {
     void theHtmlKeepsTheSingleActionButtonAccessible() {
         var rendered = renderer.render(EmailTemplate.ACTIVATE_ACCOUNT, SAMPLE.get(EmailTemplate.ACTIVATE_ACCOUNT));
 
-        assertThat(rendered.html()).contains("Crear mi contraseña").contains("padding:14px 28px").doesNotContain("<img");
+        assertThat(rendered.html()).contains("Crear mi contraseña").contains("padding:14px 24px");
+    }
+
+    @Test
+    void imagesPointToTheFrontendAndAlwaysCarryAlternativeText() {
+        for (EmailTemplate template : EmailTemplate.values()) {
+            var html = renderer.render(template, SAMPLE.get(template)).html();
+
+            assertThat(html).contains("src=\"https://criteria.angelanampa.dev/email/logo.png\"").contains("alt=\"Criteria\"");
+            var tags = java.util.Arrays.stream(html.split("<img", -1)).skip(1).map(tag -> tag.substring(0, tag.indexOf('>'))).toList();
+            assertThat(tags).isNotEmpty().allSatisfy(tag -> assertThat(tag).contains("alt="));
+            assertThat(html).doesNotContain("{{").doesNotContain("assetsUrl");
+        }
     }
 }

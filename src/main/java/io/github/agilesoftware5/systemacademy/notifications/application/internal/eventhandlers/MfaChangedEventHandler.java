@@ -33,8 +33,8 @@ public class MfaChangedEventHandler {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void on(MfaChangedEvent event) {
         String change = event.enabled()
-                ? "Activaste la verificación en dos pasos: desde ahora, al iniciar sesión te pediremos un código de tu app autenticadora."
-                : "Desactivaste la verificación en dos pasos: ya no te pediremos un código al iniciar sesión.";
+                ? "Activaste la verificación en dos pasos: al iniciar sesión te pediremos un código."
+                : "Desactivaste la verificación en dos pasos.";
         emails.handle(new SendEmailCommand(EmailTemplate.MFA_CHANGED, event.email(), Map.of(
                 "fullName", event.fullName(),
                 "changeText", change,
