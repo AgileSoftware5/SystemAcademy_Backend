@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "email dev --dir emails --port 3030",
-    "export": "rm -rf .out && email export --dir emails --outDir .out/html --pretty && email export --dir emails --outDir .out/text --plainText && rm -rf ../src/main/resources/templates/email && mkdir -p ../src/main/resources/templates/email && cp .out/html/*.html .out/text/*.txt ../src/main/resources/templates/email/ && rm -rf .out"
+    "export": "rm -rf .out && email export --dir emails --outDir .out/html --pretty && email export --dir emails --outDir .out/text --plainText && rm -rf ../src/main/resources/templates/email && mkdir -p ../src/main/resources/templates/email && cp .out/html/*.html .out/text/*.txt ../src/main/resources/templates/email/ && rm -rf .out",
+    "assets": "node scripts/build-assets.mjs ../../criteria-front/public/brand ../../criteria-front/public/icons ../../criteria-front/public/email"
   },
   "dependencies": {
     "react": "19.3.1",
@@ -14,6 +15,7 @@
   "devDependencies": {
     "@react-email/ui": "6.11.18",
     "@types/react": "19.3.3",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "sharp": "0.35.6"
   }
 }

@@ -23,8 +23,8 @@ public class NotificationsConfig {
     private static final Logger log = LoggerFactory.getLogger(NotificationsConfig.class);
 
     @Bean
-    public EmailTemplateRenderer emailTemplateRenderer() {
-        return new MustacheEmailTemplateRenderer();
+    public EmailTemplateRenderer emailTemplateRenderer(NotificationsProperties properties) {
+        return new MustacheEmailTemplateRenderer(properties.frontendBaseUrl());
     }
 
     @Bean

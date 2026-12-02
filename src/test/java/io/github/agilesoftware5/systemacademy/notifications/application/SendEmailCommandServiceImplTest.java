@@ -26,7 +26,7 @@ class SendEmailCommandServiceImplTest {
     private boolean logFails;
 
     private final SendEmailCommandServiceImpl service = new SendEmailCommandServiceImpl(
-            new MustacheEmailTemplateRenderer(),
+            new MustacheEmailTemplateRenderer("https://criteria.angelanampa.dev"),
             message -> {
                 sent.add(message);
                 return DeliveryOutcome.sent("msg-9");

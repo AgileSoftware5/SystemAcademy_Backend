@@ -3,14 +3,12 @@ import { Layout, styles } from "./_components/Layout";
 
 export default function PasswordChanged() {
   return (
-    <Layout preview="La contraseña de tu cuenta de Criteria se cambió">
+    <Layout preview="Tu contraseña se cambió" badge="shield">
       <Text style={styles.heading}>Tu contraseña cambió</Text>
-      <Text style={styles.paragraph}>Hola {"{{fullName}}"},</Text>
       <Text style={styles.paragraph}>
-        La contraseña de tu cuenta se cambió el {"{{changedAt}}"}. Por seguridad, cerramos las sesiones que tenías abiertas.
+        Hola {"{{fullName}}"}. Se cambió el {"{{changedAt}}"} y cerramos tus sesiones abiertas.
       </Text>
-      <Text style={styles.paragraph}>Si fuiste tú, no necesitas hacer nada más.</Text>
-      <Text style={styles.paragraph}>Si no reconoces este cambio, recupera el acceso ahora:</Text>
+      <Text style={styles.paragraph}>Si fuiste tú, no hagas nada. Si no, recupera tu cuenta ahora.</Text>
       <Button href="{{recoverUrl}}" style={styles.button}>
         Recuperar mi cuenta
       </Button>

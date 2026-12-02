@@ -1,19 +1,22 @@
-criteria.
-
 Nueva institución pendiente
 
-Se registró una institución y espera tu validación.
+Espera tu validación.
 
-Institución: {{institutionName}}
+Institución
+{{institutionName}}
 
-Tipo: {{kind}}
+Tipo
+{{kind}}
 
-Responsable: {{ownerFullName}}
+Responsable
+{{ownerFullName}}
 
-Correo: {{ownerEmail}}
+Correo
+{{ownerEmail}}
 
 Revisar solicitud {{reviewUrl}}
 
-Coordina con la institución y registra su RUC para validarla.
+Coordina con ellos y registra su RUC para validarla.
 
-Mensaje automático de la plataforma educativa Criteria.
+Criteria · Plataforma educativa
+Mensaje automático.
