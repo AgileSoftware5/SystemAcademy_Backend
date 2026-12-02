@@ -1,7 +1,9 @@
 package io.github.agilesoftware5.systemacademy.identity.infrastructure.bootstrap;
 
+import io.github.agilesoftware5.systemacademy.identity.application.commandservices.InviteUserCommandService;
 import io.github.agilesoftware5.systemacademy.identity.application.commandservices.RegisterUserCommandService;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.aggregates.User;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.commands.InviteUserCommand;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.commands.RegisterUserCommand;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.Email;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.Role;
@@ -23,16 +25,18 @@ class AdminBootstrapRunnerTest {
 
     private final UserRepository users = mock(UserRepository.class);
     private final RegisterUserCommandService register = mock(RegisterUserCommandService.class);
+    private final InviteUserCommandService invite = mock(InviteUserCommandService.class);
 
     private AdminBootstrapRunner runner(String email, String password) {
-        return new AdminBootstrapRunner(users, register, email, password, "Administrador");
+        return new AdminBootstrapRunner(users, register, invite, email, password, "Administrador");
     }
 
     @Test
-    void doesNothingWithoutCredentials() {
+    void doesNothingWithoutAnEmail() {
         runner("", "").run(null);
-        runner("admin@x.dev", "").run(null);
+        runner("", STRONG).run(null);
         verify(register, never()).handle(any());
+        verify(invite, never()).handle(any());
     }
 
     @Test
@@ -47,12 +51,45 @@ class AdminBootstrapRunnerTest {
     }
 
     @Test
-    void doesNotCreateASecondAdmin() {
+    void invitesTheConfiguredEmailWhenAnotherAdminAlreadyExists() {
+        var invited = User.invite(new Email("otro@x.dev"), "Administrador", Role.ADMIN);
+        when(users.existsByEmail(new Email("otro@x.dev"))).thenReturn(false);
         when(users.existsByRole(Role.ADMIN)).thenReturn(true);
+        when(invite.handle(any(InviteUserCommand.class))).thenReturn(Result.success(invited));
 
         runner("otro@x.dev", STRONG).run(null);
 
+        verify(invite).handle(new InviteUserCommand("otro@x.dev", "Administrador", Role.ADMIN, "El equipo de Criteria"));
         verify(register, never()).handle(any());
+    }
+
+    @Test
+    void invitesWithoutPasswordWhenAnAdminAlreadyExists() {
+        var invited = User.invite(new Email("otro@x.dev"), "Administrador", Role.ADMIN);
+        when(users.existsByRole(Role.ADMIN)).thenReturn(true);
+        when(invite.handle(any(InviteUserCommand.class))).thenReturn(Result.success(invited));
+
+        runner("otro@x.dev", "").run(null);
+
+        verify(invite).handle(any(InviteUserCommand.class));
+    }
+
+    @Test
+    void doesNothingWhenTheConfiguredAdminAlreadyExists() {
+        when(users.existsByEmail(new Email("admin@x.dev"))).thenReturn(true);
+
+        runner("admin@x.dev", STRONG).run(null);
+
+        verify(register, never()).handle(any());
+        verify(invite, never()).handle(any());
+    }
+
+    @Test
+    void failsLoudlyIfTheInvitationFails() {
+        when(users.existsByRole(Role.ADMIN)).thenReturn(true);
+        when(invite.handle(any(InviteUserCommand.class))).thenReturn(Result.failure(ApplicationError.validationError("correo inválido")));
+
+        assertThrows(IllegalStateException.class, () -> runner("otro@x.dev", STRONG).run(null));
     }
 
     @Test
