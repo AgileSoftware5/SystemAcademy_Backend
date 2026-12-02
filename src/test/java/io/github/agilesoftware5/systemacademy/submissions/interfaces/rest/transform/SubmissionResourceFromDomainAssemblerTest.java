@@ -56,4 +56,49 @@ class SubmissionResourceFromDomainAssemblerTest {
         assertNull(answer.errorMessage());
         assertNull(answer.reviewedBy());
     }
+
+    // ---- BE-09 / BE-12: porcentaje y consejo de mejora
+
+    @Test
+    void teacherAndReleasedStudentSeeTheScoreAndTheAdviceWhileItIsBelowTheThreshold() {
+        var submission = reviewedSubmission(); // el único criterio quedó DOES_NOT_MEET: 0 %
+        submission.getAnswers().get(0).attachImprovementFeedback("repasa la encapsulación");
+
+        for (var visibility : new GradingVisibility[]{GradingVisibility.FULL, GradingVisibility.RELEASED}) {
+            var resource = SubmissionResourceFromDomainAssembler.toResource(submission, visibility);
+
+            assertEquals(0.0, resource.scorePercent());
+            assertEquals(false, resource.passed());
+            assertEquals(0.0, resource.answers().get(0).scorePercent());
+            assertEquals("repasa la encapsulación", resource.answers().get(0).improvementFeedback());
+        }
+    }
+
+    @Test
+    void studentSeesNeitherScoreNorAdviceBeforeRelease() {
+        var submission = reviewedSubmission();
+        submission.getAnswers().get(0).attachImprovementFeedback("repasa la encapsulación");
+
+        var resource = SubmissionResourceFromDomainAssembler.toResource(submission, GradingVisibility.HIDDEN);
+
+        assertNull(resource.scorePercent());
+        assertNull(resource.passed());
+        assertNull(resource.answers().get(0).scorePercent());
+        assertNull(resource.answers().get(0).improvementFeedback());
+    }
+
+    @Test
+    void adviceDisappearsWhenTheTeacherRaisesTheScoreToThePassingMark() {
+        var submission = reviewedSubmission();
+        var answer = submission.getAnswers().get(0);
+        answer.attachImprovementFeedback("repasa la encapsulación");
+        submission.overrideCriterionResult(answer.getId(), answer.getCriterionResults().get(0).getId(),
+                CriterionVerdict.MEETS, "en realidad estaba bien", UUID.randomUUID());
+
+        var resource = SubmissionResourceFromDomainAssembler.toResource(submission, GradingVisibility.RELEASED);
+
+        assertEquals(100.0, resource.scorePercent());
+        assertEquals(true, resource.passed());
+        assertNull(resource.answers().get(0).improvementFeedback());
+    }
 }

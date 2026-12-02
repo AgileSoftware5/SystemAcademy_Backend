@@ -23,6 +23,15 @@ public interface UserJpaRepository extends JpaRepository<UserEntity, UUID> {
 
     boolean existsByIdAndStatus(UUID id, UserStatus status);
 
+    @Query("select u.status as status, u.passwordChangedAt as passwordChangedAt from UserEntity u where u.id = :id")
+    Optional<SessionProjection> findSessionProjection(@Param("id") UUID id);
+
+    interface SessionProjection {
+        UserStatus getStatus();
+
+        java.time.Instant getPasswordChangedAt();
+    }
+
     @Query("""
             select u from UserEntity u
             where (:role is null or u.role = :role)

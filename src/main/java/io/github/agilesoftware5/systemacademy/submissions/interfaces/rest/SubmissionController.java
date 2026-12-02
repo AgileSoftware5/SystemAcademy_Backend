@@ -19,7 +19,6 @@ import io.github.agilesoftware5.systemacademy.submissions.domain.model.aggregate
 import io.github.agilesoftware5.systemacademy.submissions.interfaces.rest.transform.AddAnswerCommandFromResourceAssembler;
 import io.github.agilesoftware5.systemacademy.submissions.interfaces.rest.transform.GradingVisibility;
 import io.github.agilesoftware5.systemacademy.submissions.interfaces.rest.transform.OverrideCriterionResultCommandFromResourceAssembler;
-import io.github.agilesoftware5.systemacademy.submissions.interfaces.rest.transform.SubmissionResourceFromDomainAssembler;
 import io.github.agilesoftware5.systemacademy.submissions.interfaces.rest.transform.UpdateAnswerCommandFromResourceAssembler;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -42,6 +41,7 @@ public class SubmissionController {
     private final SubmissionQueryService submissionQueryService;
 
     private final GradeAnswerCommandService gradeAnswerCommandService;
+    private final SubmissionResourceFactory resources;
 
     public SubmissionController(
             StartSubmissionCommandService startSubmissionCommandService,
@@ -50,8 +50,10 @@ public class SubmissionController {
             SubmitSubmissionCommandService submitSubmissionCommandService,
             OverrideCriterionResultCommandService overrideCriterionResultCommandService,
             SubmissionQueryService submissionQueryService,
-            GradeAnswerCommandService gradeAnswerCommandService
+            GradeAnswerCommandService gradeAnswerCommandService,
+            SubmissionResourceFactory resources
     ) {
+        this.resources = resources;
         this.startSubmissionCommandService = startSubmissionCommandService;
         this.addAnswerCommandService = addAnswerCommandService;
         this.updateAnswerCommandService = updateAnswerCommandService;
@@ -83,7 +85,7 @@ public class SubmissionController {
         return ResponseEntity
                 .status(201)
                 .body(
-                        SubmissionResourceFromDomainAssembler.toResource(
+                        resources.toResource(
                                 result.getValue(),
                                 GradingVisibility.HIDDEN
                         )
@@ -117,7 +119,7 @@ public class SubmissionController {
         return ResponseEntity
                 .status(201)
                 .body(
-                        SubmissionResourceFromDomainAssembler.toResource(
+                        resources.toResource(
                                 result.getValue(),
                                 GradingVisibility.HIDDEN
                         )
@@ -151,7 +153,7 @@ public class SubmissionController {
         }
 
         return ResponseEntity.ok(
-                SubmissionResourceFromDomainAssembler.toResource(
+                resources.toResource(
                         result.getValue(),
                         GradingVisibility.HIDDEN
                 )
@@ -180,7 +182,7 @@ public class SubmissionController {
         }
 
         return ResponseEntity.ok(
-                SubmissionResourceFromDomainAssembler.toResource(
+                resources.toResource(
                         result.getValue(),
                         GradingVisibility.HIDDEN
                 )
@@ -196,7 +198,7 @@ public class SubmissionController {
 
         return submissionQueryService
                 .handle(new GetSubmissionByIdQuery(id, studentId))
-                .map(submission -> SubmissionResourceFromDomainAssembler.toResource(
+                .map(submission -> resources.toResource(
                         submission,
                         studentVisibility(submission)
                 ))
@@ -219,15 +221,10 @@ public class SubmissionController {
         var visibilityByAssessment = new HashMap<UUID, GradingVisibility>();
 
         return ResponseEntity.ok(
-                submissions.stream()
-                        .map(submission -> SubmissionResourceFromDomainAssembler.toResource(
-                                submission,
-                                visibilityByAssessment.computeIfAbsent(
-                                        submission.getAssessmentId(),
-                                        assessmentId -> studentVisibility(submission)
-                                )
-                        ))
-                        .toList()
+                resources.toResources(submissions, submission -> visibilityByAssessment.computeIfAbsent(
+                        submission.getAssessmentId(),
+                        assessmentId -> studentVisibility(submission)
+                ))
         );
     }
 
@@ -248,12 +245,7 @@ public class SubmissionController {
                 );
 
         return ResponseEntity.ok(
-                submissions.stream()
-                        .map(submission -> SubmissionResourceFromDomainAssembler.toResource(
-                                submission,
-                                GradingVisibility.FULL
-                        ))
-                        .toList()
+                resources.toResources(submissions, submission -> GradingVisibility.FULL)
         );
     }
 
@@ -286,7 +278,7 @@ public class SubmissionController {
         }
 
         return ResponseEntity.ok(
-                SubmissionResourceFromDomainAssembler.toResource(
+                resources.toResource(
                         result.getValue(),
                         GradingVisibility.FULL
                 )
@@ -317,7 +309,7 @@ public class SubmissionController {
         }
 
         return ResponseEntity.ok(
-                SubmissionResourceFromDomainAssembler.toResource(
+                resources.toResource(
                         result.getValue(),
                         GradingVisibility.FULL
                 )

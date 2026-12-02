@@ -32,6 +32,19 @@ grading:
     timeout-seconds: ${AI_TIMEOUT_SECONDS:90}
 
 app:
+  mfa:
+    encryption-key: ${MFA_ENCRYPTION_KEY:bG9jYWwtb25seS1tZmEta2V5LTMyLWJ5dGVzLXh4eHg=}
+  notifications:
+    mode: ${NOTIFICATIONS_MODE:log}
+    environment: local
+    api-key: ${RESEND_API_KEY:}
+    from-name: Criteria Local
+    from-address: criteria-dev@angelanampa.dev
+    subject-prefix: "[LOCAL] "
+    allowed-recipients: ${NOTIFICATIONS_ALLOWED_RECIPIENTS:}
+    frontend-base-url: ${FRONTEND_BASE_URL:http://localhost:4200}
+    admin-inbox: ${NOTIFICATIONS_ADMIN_INBOX:}
+    reply-to: ${NOTIFICATIONS_REPLY_TO:}
   jwt:
     # secreto fijo solo para local, nunca usar fuera de tu máquina.
     secret: ${JWT_SECRET:dev-only-secret-change-me-please-32chars}

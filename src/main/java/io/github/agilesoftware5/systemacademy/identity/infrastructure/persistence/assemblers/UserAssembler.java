@@ -17,7 +17,8 @@ public final class UserAssembler {
                 entity.getPasswordHash(),
                 entity.getFullName(),
                 entity.getRole(),
-                entity.getStatus()
+                entity.getStatus(),
+                entity.getPasswordChangedAt()
         );
     }
 
@@ -28,7 +29,8 @@ public final class UserAssembler {
                 user.getPasswordHash(),
                 user.getFullName(),
                 user.getRole(),
-                user.getStatus()
+                user.getStatus(),
+                user.getPasswordChangedAt()
         );
     }
 }

@@ -40,7 +40,7 @@ public class AddOpenQuestionCommandServiceImpl implements AddOpenQuestionCommand
         }
 
         try {
-            var questionId = assessment.addOpenQuestion(command.stem(), command.modelAnswer(), command.explanation(), command.criteriaDescriptions());
+            var questionId = assessment.addOpenQuestion(command.stem(), command.modelAnswer(), command.explanation(), command.criteriaDescriptions(), command.points());
             var saved = assessmentRepository.save(assessment);
             log.info("pregunta agregada id={} assessmentId={}", questionId, saved.getId());
             return Result.success(saved);

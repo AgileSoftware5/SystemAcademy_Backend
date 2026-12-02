@@ -212,6 +212,18 @@ public class Submission extends AggregateRoot {
         answer.markAsReviewed(reviewerId);
     }
 
+    /**
+     * Porcentaje de acierto de la entrega (BE-09): media del porcentaje de cada respuesta.
+     * Null mientras alguna respuesta siga sin calificar, para no mostrar una nota parcial como si fuera final.
+     */
+    public Double scorePercent() {
+        if (answers.isEmpty() || answers.stream().anyMatch(a -> a.scorePercent() == null)) {
+            return null;
+        }
+        double mean = answers.stream().mapToDouble(Answer::scorePercent).average().orElse(0.0);
+        return Math.round(mean * 10.0) / 10.0;
+    }
+
     public UUID getId() {
         return id;
     }

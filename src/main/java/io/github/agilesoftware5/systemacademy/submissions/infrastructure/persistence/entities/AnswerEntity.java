@@ -44,6 +44,9 @@ public class AnswerEntity {
     @Column(name = "error_message", columnDefinition = "text")
     private String errorMessage;
 
+    @Column(name = "improvement_feedback", columnDefinition = "text")
+    private String improvementFeedback;
+
     @Column(name = "reviewed_by")
     private UUID reviewedBy;
 
@@ -76,10 +79,12 @@ public class AnswerEntity {
             String aiGeneralFeedback,
             String aiModel,
             String errorMessage,
+            String improvementFeedback,
             UUID reviewedBy,
             OffsetDateTime reviewedAt,
             OffsetDateTime updatedAt
     ) {
+        this.improvementFeedback = improvementFeedback;
         this.id = id;
         this.submission = submission;
         this.questionId = questionId;
@@ -133,6 +138,10 @@ public class AnswerEntity {
 
     public String getErrorMessage() {
         return errorMessage;
+    }
+
+    public String getImprovementFeedback() {
+        return improvementFeedback;
     }
 
     public UUID getReviewedBy() {

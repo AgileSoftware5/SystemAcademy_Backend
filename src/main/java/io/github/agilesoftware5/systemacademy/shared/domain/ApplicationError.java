@@ -29,6 +29,15 @@ public record ApplicationError(ApplicationErrorCode code, String message) {
         return new ApplicationError(ApplicationErrorCode.CONFLICT, message);
     }
 
+    /** La institución aún no pagó: la IA queda deshabilitada hasta que pague o el administrador la habilite. */
+    public static ApplicationError paymentRequired(String message) {
+        return new ApplicationError(ApplicationErrorCode.PAYMENT_REQUIRED, message);
+    }
+
+    public static ApplicationError tooManyRequests(String message) {
+        return new ApplicationError(ApplicationErrorCode.TOO_MANY_REQUESTS, message);
+    }
+
     public static ApplicationError unexpected(String message) {
         return new ApplicationError(ApplicationErrorCode.UNEXPECTED, message);
     }

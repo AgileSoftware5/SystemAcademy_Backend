@@ -14,8 +14,15 @@ import io.github.agilesoftware5.systemacademy.submissions.domain.repositories.Su
 import io.github.agilesoftware5.systemacademy.submissions.domain.services.GradingEngine;
 import io.github.agilesoftware5.systemacademy.submissions.domain.services.GradingEngineException;
 import io.github.agilesoftware5.systemacademy.submissions.domain.services.QuestionGradingDataProvider;
+import io.github.agilesoftware5.systemacademy.submissions.domain.model.valueobjects.CriterionVerdict;
+import io.github.agilesoftware5.systemacademy.submissions.domain.model.valueobjects.ImprovementInput;
+import io.github.agilesoftware5.systemacademy.submissions.domain.model.valueobjects.ScoreRules;
+import io.github.agilesoftware5.systemacademy.submissions.domain.services.ImprovementEngine;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.Comparator;
@@ -37,14 +44,31 @@ public class AnswerGrader {
     private final QuestionGradingDataProvider questionGradingDataProvider;
     private final GradingEngine gradingEngine;
 
+    private final ImprovementEngine improvementEngine;
+    private final MeterRegistry meters;
+
+    /** Sin consejo de mejora ni métricas externas: lo usan las pruebas unitarias. */
     public AnswerGrader(
             SubmissionRepository submissionRepository,
             QuestionGradingDataProvider questionGradingDataProvider,
             GradingEngine gradingEngine
     ) {
+        this(submissionRepository, questionGradingDataProvider, gradingEngine, null, new SimpleMeterRegistry());
+    }
+
+    @Autowired
+    public AnswerGrader(
+            SubmissionRepository submissionRepository,
+            QuestionGradingDataProvider questionGradingDataProvider,
+            GradingEngine gradingEngine,
+            ImprovementEngine improvementEngine,
+            MeterRegistry meters
+    ) {
         this.submissionRepository = submissionRepository;
         this.questionGradingDataProvider = questionGradingDataProvider;
         this.gradingEngine = gradingEngine;
+        this.improvementEngine = improvementEngine;
+        this.meters = meters;
     }
 
     public Result<Submission> grade(Submission submission, UUID answerId) {
@@ -105,11 +129,17 @@ public class AnswerGrader {
                     gradingResult.model()
             );
 
+            // BE-12: el consejo se pide antes de guardar para que el alumno y el docente nunca vean una respuesta
+            // calificada que todavía no lleva su consejo (se guarda todo junto, con una sola escritura).
+            attachImprovementIfBelowThreshold(answer, input);
+
             var savedSubmission = submissionRepository.save(submission);
 
+            long elapsed = System.currentTimeMillis() - startedAt;
             log.info("respuesta calificada answerId={} model={} criteria={} elapsedMs={}",
-                    answer.getId(), gradingResult.model(), gradingResult.criteria().size(),
-                    System.currentTimeMillis() - startedAt);
+                    answer.getId(), gradingResult.model(), gradingResult.criteria().size(), elapsed);
+            meters.counter("grading.answers", "result", "completed").increment();
+            meters.timer("grading.answer.duration").record(java.time.Duration.ofMillis(elapsed));
 
             return Result.success(savedSubmission);
 
@@ -120,9 +150,41 @@ public class AnswerGrader {
             log.error("fallo al calificar answerId={} elapsedMs={}",
                     answer.getId(), System.currentTimeMillis() - startedAt, e);
 
+            meters.counter("grading.answers", "result", "failed").increment();
             recordFailure(submission, answer, reason);
 
             return Result.failure(ApplicationError.businessRuleViolation(reason));
+        }
+    }
+
+    /**
+     * BE-12: si el acierto quedó bajo el umbral, pide a la IA un consejo de mejora y lo adjunta a la respuesta.
+     * Es un extra: si falla, la calificación sigue siendo válida y la respuesta simplemente no lleva consejo.
+     */
+    private void attachImprovementIfBelowThreshold(Answer answer, QuestionGradingInput input) {
+        if (improvementEngine == null) {
+            return;
+        }
+        try {
+            Double score = answer.scorePercent();
+            if (score == null || ScoreRules.passes(score)) {
+                return;
+            }
+            Map<UUID, String> descriptions = new HashMap<>();
+            input.criteria().forEach(c -> descriptions.put(c.rubricCriterionId(), c.description()));
+            List<ImprovementInput.Criterion> criteria = answer.getCriterionResults().stream()
+                    .map(r -> new ImprovementInput.Criterion(
+                            descriptions.getOrDefault(r.getRubricCriterionId(), "criterio"),
+                            r.getFinalVerdict() == null ? CriterionVerdict.DOES_NOT_MEET : r.getFinalVerdict(),
+                            r.getAiFeedback()))
+                    .toList();
+            String advice = improvementEngine.improve(new ImprovementInput(
+                    input.questionStem(), input.modelAnswer(), answer.getAnswerText(), score, criteria));
+            answer.attachImprovementFeedback(advice);
+            meters.counter("grading.improvement", "result", "generated").increment();
+        } catch (Exception e) {
+            meters.counter("grading.improvement", "result", "failed").increment();
+            log.warn("no se pudo generar el consejo de mejora answerId={}: {}", answer.getId(), e.getMessage());
         }
     }
 

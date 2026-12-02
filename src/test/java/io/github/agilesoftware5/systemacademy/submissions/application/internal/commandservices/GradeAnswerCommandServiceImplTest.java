@@ -10,6 +10,7 @@ import io.github.agilesoftware5.systemacademy.submissions.domain.services.Gradin
 import io.github.agilesoftware5.systemacademy.submissions.domain.services.GradingEngineException;
 import io.github.agilesoftware5.systemacademy.submissions.support.FakeAssessmentAccess;
 import io.github.agilesoftware5.systemacademy.submissions.support.InMemorySubmissionRepository;
+import io.github.agilesoftware5.systemacademy.submissions.support.StubAiServiceAccess;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -29,6 +30,7 @@ class GradeAnswerCommandServiceImplTest {
     private GradeAnswerCommandServiceImpl service;
     private Submission submission;
     private Answer answer;
+    private StubAiServiceAccess aiAccess = StubAiServiceAccess.enabled();
 
     @BeforeEach
     void setUp() {
@@ -41,7 +43,7 @@ class GradeAnswerCommandServiceImplTest {
                         List.of(new RubricCriterionInput(criterionA, "oculta estado"),
                                 new RubricCriterionInput(criterionB, "expone métodos"))),
                 engine);
-        service = new GradeAnswerCommandServiceImpl(repository, new FakeAssessmentAccess(teacherId), grader);
+        service = new GradeAnswerCommandServiceImpl(repository, new FakeAssessmentAccess(teacherId), grader, aiAccess);
 
         submission = Submission.start(UUID.randomUUID(), UUID.randomUUID());
         answer = Answer.create(submission.getId(), UUID.randomUUID(), "oculta el estado interno");
@@ -163,5 +165,16 @@ class GradeAnswerCommandServiceImplTest {
             calls++;
             return script.poll().get();
         }
+    }
+
+    @Test
+    void anUnpaidInstitutionCannotRetryAiGrading() {
+        aiAccess.enabled = false;
+
+        var result = service.handle(command());
+
+        assertTrue(result.isFailure());
+        assertEquals(io.github.agilesoftware5.systemacademy.shared.domain.ApplicationErrorCode.PAYMENT_REQUIRED, result.getError().code());
+        assertEquals(0, engine.calls);
     }
 }

@@ -7,6 +7,7 @@ import io.github.agilesoftware5.systemacademy.submissions.application.internal.g
 import io.github.agilesoftware5.systemacademy.submissions.domain.model.aggregates.Submission;
 import io.github.agilesoftware5.systemacademy.submissions.domain.model.commands.GradeAnswerCommand;
 import io.github.agilesoftware5.systemacademy.submissions.domain.repositories.SubmissionRepository;
+import io.github.agilesoftware5.systemacademy.submissions.domain.services.AiServiceAccess;
 import io.github.agilesoftware5.systemacademy.submissions.domain.services.AssessmentAccessProvider;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,18 +21,23 @@ public class GradeAnswerCommandServiceImpl
     private static final Logger log =
             LoggerFactory.getLogger(GradeAnswerCommandServiceImpl.class);
 
+    static final String AI_DISABLED = "la institución aún no pagó el servicio: la IA está deshabilitada";
+
     private final SubmissionRepository submissionRepository;
     private final AssessmentAccessProvider assessmentAccess;
     private final AnswerGrader answerGrader;
+    private final AiServiceAccess aiAccess;
 
     public GradeAnswerCommandServiceImpl(
             SubmissionRepository submissionRepository,
             AssessmentAccessProvider assessmentAccess,
-            AnswerGrader answerGrader
+            AnswerGrader answerGrader,
+            AiServiceAccess aiAccess
     ) {
         this.submissionRepository = submissionRepository;
         this.assessmentAccess = assessmentAccess;
         this.answerGrader = answerGrader;
+        this.aiAccess = aiAccess;
     }
 
     @Override
@@ -54,6 +60,10 @@ public class GradeAnswerCommandServiceImpl
             return Result.failure(
                     ApplicationError.forbidden("no sos el docente dueño de esta evaluación")
             );
+        }
+
+        if (!aiAccess.isEnabledForAssessment(submission.getAssessmentId())) {
+            return Result.failure(ApplicationError.paymentRequired(AI_DISABLED));
         }
 
         return answerGrader.grade(submission, command.answerId());

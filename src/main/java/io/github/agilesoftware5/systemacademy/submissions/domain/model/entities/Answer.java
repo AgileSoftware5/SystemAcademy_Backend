@@ -1,6 +1,7 @@
 package io.github.agilesoftware5.systemacademy.submissions.domain.model.entities;
 
 import io.github.agilesoftware5.systemacademy.submissions.domain.model.valueobjects.GradingStatus;
+import io.github.agilesoftware5.systemacademy.submissions.domain.model.valueobjects.ScoreRules;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -20,6 +21,8 @@ public class Answer {
     private String aiModel;
     private String errorMessage;
 
+    private String improvementFeedback;
+
     private UUID reviewedBy;
     private OffsetDateTime reviewedAt;
     private OffsetDateTime updatedAt;
@@ -35,11 +38,13 @@ public class Answer {
             String aiGeneralFeedback,
             String aiModel,
             String errorMessage,
+            String improvementFeedback,
             UUID reviewedBy,
             OffsetDateTime reviewedAt,
             OffsetDateTime updatedAt,
             List<CriterionResult> criterionResults
     ) {
+        this.improvementFeedback = improvementFeedback;
         this.id = id;
         this.submissionId = submissionId;
         this.questionId = questionId;
@@ -84,6 +89,7 @@ public class Answer {
                 null,
                 null,
                 null,
+                null,
                 now,
                 new ArrayList<>()
         );
@@ -98,6 +104,25 @@ public class Answer {
             String aiGeneralFeedback,
             String aiModel,
             String errorMessage,
+            UUID reviewedBy,
+            OffsetDateTime reviewedAt,
+            OffsetDateTime updatedAt,
+            List<CriterionResult> criterionResults
+    ) {
+        return fromPersistence(id, submissionId, questionId, answerText, gradingStatus, aiGeneralFeedback, aiModel,
+                errorMessage, null, reviewedBy, reviewedAt, updatedAt, criterionResults);
+    }
+
+    public static Answer fromPersistence(
+            UUID id,
+            UUID submissionId,
+            UUID questionId,
+            String answerText,
+            GradingStatus gradingStatus,
+            String aiGeneralFeedback,
+            String aiModel,
+            String errorMessage,
+            String improvementFeedback,
             UUID reviewedBy,
             OffsetDateTime reviewedAt,
             OffsetDateTime updatedAt,
@@ -147,6 +172,7 @@ public class Answer {
                 aiGeneralFeedback,
                 aiModel,
                 errorMessage,
+                improvementFeedback,
                 reviewedBy,
                 reviewedAt,
                 updatedAt,
@@ -193,6 +219,7 @@ public class Answer {
 
         criterionResults.clear();
         errorMessage = null;
+        improvementFeedback = null;
         gradingStatus = GradingStatus.PROCESSING;
         updatedAt = OffsetDateTime.now();
     }
@@ -244,6 +271,26 @@ public class Answer {
         this.updatedAt = OffsetDateTime.now();
     }
 
+    /** Consejo de mejora (BE-12) generado cuando el acierto queda bajo el umbral. */
+    public void attachImprovementFeedback(String improvementFeedback) {
+        if (improvementFeedback == null || improvementFeedback.isBlank()) {
+            throw new IllegalArgumentException("el consejo de mejora no puede estar vacío");
+        }
+        this.improvementFeedback = improvementFeedback;
+        this.updatedAt = OffsetDateTime.now();
+    }
+
+    /**
+     * Porcentaje de acierto (BE-09) sobre el veredicto final de cada criterio (el del docente si lo sobrescribió).
+     * Null mientras la respuesta no esté calificada.
+     */
+    public Double scorePercent() {
+        if (gradingStatus != GradingStatus.COMPLETED || criterionResults.isEmpty()) {
+            return null;
+        }
+        return ScoreRules.percent(criterionResults.stream().map(CriterionResult::getFinalVerdict).toList());
+    }
+
     private static void validateAnswerText(String answerText) {
         if (answerText == null || answerText.isBlank()) {
             throw new IllegalArgumentException(
@@ -284,6 +331,10 @@ public class Answer {
 
     public String getAiModel() {
         return aiModel;
+    }
+
+    public String getImprovementFeedback() {
+        return improvementFeedback;
     }
 
     public String getErrorMessage() {

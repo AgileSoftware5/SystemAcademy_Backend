@@ -23,7 +23,8 @@ public final class UpdateOpenQuestionCommandFromResourceAssembler {
                 resource.stem(),
                 resource.modelAnswer(),
                 resource.explanation(),
-                resource.criteriaDescriptions()
+                resource.criteriaDescriptions(),
+                resource.points()
         );
     }
 }

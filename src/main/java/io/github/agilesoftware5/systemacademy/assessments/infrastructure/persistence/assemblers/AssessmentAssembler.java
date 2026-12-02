@@ -41,7 +41,7 @@ public final class AssessmentAssembler {
                 .map(c -> RubricCriterion.fromPersistence(c.getId(), c.getPosition(), c.getDescription()))
                 .toList();
         return Question.fromPersistence(entity.getId(), entity.getPosition(), entity.getStem(),
-                entity.getModelAnswer(), entity.getExplanation(), criteria);
+                entity.getModelAnswer(), entity.getExplanation(), criteria, entity.getPoints());
     }
 
     public static AssessmentEntity toEntity(Assessment assessment) {
@@ -64,7 +64,7 @@ public final class AssessmentAssembler {
 
     private static QuestionEntity questionToEntity(Question question, AssessmentEntity parent) {
         QuestionEntity entity = new QuestionEntity(question.getId(), parent, question.getPosition(),
-                question.getStem(), question.getModelAnswer(), question.getExplanation());
+                question.getStem(), question.getModelAnswer(), question.getExplanation(), question.getPoints());
         for (RubricCriterion criterion : question.getCriteria()) {
             entity.getCriteria().add(new RubricCriterionEntity(criterion.getId(), entity, criterion.getPosition(), criterion.getDescription()));
         }

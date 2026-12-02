@@ -6,6 +6,7 @@ import io.github.agilesoftware5.systemacademy.identity.domain.model.queries.User
 import io.github.agilesoftware5.systemacademy.shared.domain.PageResult;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.Email;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.Role;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.SessionState;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.UserStatus;
 import io.github.agilesoftware5.systemacademy.identity.domain.repositories.UserRepository;
 import org.junit.jupiter.api.Test;
@@ -51,6 +52,11 @@ class UserQueryServiceImplTest {
         @Override
         public boolean isActive(UUID id) {
             return user != null && user.getId().equals(id) && user.isActive();
+        }
+
+        @Override
+        public Optional<SessionState> findSessionState(UUID id) {
+            return Optional.empty();
         }
 
         @Override
