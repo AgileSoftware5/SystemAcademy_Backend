@@ -13,7 +13,19 @@ public record AnswerResource(
         String aiGeneralFeedback,
         String aiModel,
         String errorMessage,
+        Double scorePercent,
+        String improvementFeedback,
         UUID reviewedBy,
-        List<CriterionResultResource> criterionResults
+        List<CriterionResultResource> criterionResults,
+        /** Puntos obtenidos y puntos de la pregunta (la evaluación suma 20). */
+        Double points,
+        Double maxPoints
 ) {
+
+    public AnswerResource(UUID id, UUID questionId, String answerText, GradingStatus gradingStatus, String aiGeneralFeedback,
+                          String aiModel, String errorMessage, Double scorePercent, String improvementFeedback, UUID reviewedBy,
+                          List<CriterionResultResource> criterionResults) {
+        this(id, questionId, answerText, gradingStatus, aiGeneralFeedback, aiModel, errorMessage, scorePercent,
+                improvementFeedback, reviewedBy, criterionResults, null, null);
+    }
 }

@@ -1,6 +1,11 @@
 spring:
   application:
     name: system-academy-backend
+  # Exámenes escaneados (PDF/PNG/JPG): hasta 8 MB por archivo.
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 9MB
   # Lee el .env local (KEY=VALUE). Las variables de entorno reales tienen prioridad.
   config:
     import: optional:file:.env[.properties]
@@ -16,6 +21,11 @@ spring:
 grading:
   async:
     queue-capacity: ${GRADING_QUEUE_CAPACITY:500}
+  ai:
+    # BE-08a/b: reintento con espera creciente (2 s, 4 s...) ante límite del LLM, saturación o caída breve del servicio de IA.
+    retry:
+      max-attempts: ${AI_RETRY_MAX_ATTEMPTS:3}
+      backoff-millis: ${AI_RETRY_BACKOFF_MILLIS:2000}
 
 app:
   # Primer administrador (se crea una sola vez al arrancar). Dejar vacío para no crear ninguno.
@@ -31,7 +41,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # metrics solo lo ve un ADMIN (ver SecurityConfig): grading.answers, grading.answer.duration, grading.ai.retries...
+        include: health,metrics
   endpoint:
     health:
       probes:

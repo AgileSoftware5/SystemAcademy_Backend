@@ -76,7 +76,9 @@ public class UpdateOpenQuestionCommandServiceImpl
                     command.stem(),
                     command.modelAnswer(),
                     command.explanation(),
-                    command.criteriaDescriptions()
+                    command.criteriaDescriptions(),
+                    command.points(),
+                    command.points() != null
             );
 
         } catch (NoSuchElementException ex) {

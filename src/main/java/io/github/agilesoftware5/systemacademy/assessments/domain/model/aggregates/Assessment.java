@@ -3,6 +3,7 @@ package io.github.agilesoftware5.systemacademy.assessments.domain.model.aggregat
 import io.github.agilesoftware5.systemacademy.assessments.domain.model.entities.Question;
 import io.github.agilesoftware5.systemacademy.assessments.domain.model.valueobjects.AssessmentStatus;
 import java.util.NoSuchElementException;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -17,6 +18,9 @@ import java.util.UUID;
  * (posiciones correlativas, no se publica sin contenido) dentro de una sola transacción.
  */
 public class Assessment {
+
+    /** Nota máxima de toda evaluación: la suma de los puntajes de sus preguntas. */
+    public static final BigDecimal TOTAL_SCORE = new BigDecimal("20");
 
     private final UUID id;
     private final UUID courseId;
@@ -68,9 +72,13 @@ public class Assessment {
 
     /** Agrega una pregunta abierta al final. Solo permitido mientras la evaluación está en DRAFT. */
     public UUID addOpenQuestion(String stem, String modelAnswer, String explanation, List<String> criteriaDescriptions) {
+        return addOpenQuestion(stem, modelAnswer, explanation, criteriaDescriptions, null);
+    }
+
+    public UUID addOpenQuestion(String stem, String modelAnswer, String explanation, List<String> criteriaDescriptions, BigDecimal points) {
         ensureDraft();
         int position = questions.size() + 1;
-        Question question = Question.openQuestion(position, stem, modelAnswer, explanation, criteriaDescriptions);
+        Question question = Question.openQuestion(position, stem, modelAnswer, explanation, criteriaDescriptions, points);
         questions.add(question);
         return question.getId();
     }
@@ -85,6 +93,18 @@ public class Assessment {
             String modelAnswer,
             String explanation,
             List<String> criteriaDescriptions) {
+        updateOpenQuestion(questionId, stem, modelAnswer, explanation, criteriaDescriptions, null, false);
+    }
+
+    /** Si updatePoints es false se conserva el puntaje que la pregunta ya tenía. */
+    public void updateOpenQuestion(
+            UUID questionId,
+            String stem,
+            String modelAnswer,
+            String explanation,
+            List<String> criteriaDescriptions,
+            BigDecimal points,
+            boolean updatePoints) {
 
         ensureDraft();
 
@@ -92,12 +112,9 @@ public class Assessment {
             Question question = questions.get(i);
 
             if (question.getId().equals(questionId)) {
-                Question updatedQuestion = question.updateContent(
-                        stem,
-                        modelAnswer,
-                        explanation,
-                        criteriaDescriptions
-                );
+                Question updatedQuestion = updatePoints
+                        ? question.updateContent(stem, modelAnswer, explanation, criteriaDescriptions, points)
+                        : question.updateContent(stem, modelAnswer, explanation, criteriaDescriptions);
 
                 questions.set(i, updatedQuestion);
                 return;
@@ -163,6 +180,27 @@ public class Assessment {
     }
 
     /**
+     * Cambia la hora de inicio y de cierre de una evaluación en borrador o ya publicada (el docente puede adelantar o
+     * posponer el examen). Una evaluación cerrada no se reprograma. En una publicada el cierre debe quedar en el futuro,
+     * porque si no la evaluación quedaría cerrada sin que nadie la cierre.
+     */
+    public void reschedule(Instant opensAt, Instant closesAt, Instant now) {
+        Objects.requireNonNull(now, "now no puede ser null");
+        if (status == AssessmentStatus.CLOSED) {
+            throw new IllegalStateException("la evaluación ya está cerrada y no se puede reprogramar");
+        }
+        if (opensAt == null || closesAt == null) {
+            throw new IllegalArgumentException("opensAt y closesAt son obligatorios");
+        }
+        validateScheduleOrder(opensAt, closesAt);
+        if (status == AssessmentStatus.PUBLISHED && !closesAt.isAfter(now)) {
+            throw new IllegalArgumentException("closesAt debe ser una fecha futura");
+        }
+        this.opensAt = opensAt;
+        this.closesAt = closesAt;
+    }
+
+    /**
      * Publica la evaluación: a partir de acá los alumnos pueden rendirla y ya no se pueden agregar preguntas.
      * Las fechas recibidas tienen prioridad; si faltan se usan las que ya se guardaron en el borrador.
      */
@@ -171,6 +209,7 @@ public class Assessment {
         if (questions.isEmpty()) {
             throw new IllegalStateException("no se puede publicar una evaluación sin preguntas");
         }
+        validatePointsTotal();
         Instant effectiveOpensAt = opensAt != null ? opensAt : this.opensAt;
         Instant effectiveClosesAt = closesAt != null ? closesAt : this.closesAt;
         if (effectiveOpensAt == null || effectiveClosesAt == null) {
@@ -180,6 +219,36 @@ public class Assessment {
         this.opensAt = effectiveOpensAt;
         this.closesAt = effectiveClosesAt;
         this.status = AssessmentStatus.PUBLISHED;
+    }
+
+    /**
+     * Los puntajes por pregunta deben sumar exactamente {@link #TOTAL_SCORE}. Una evaluación anterior a los puntajes
+     * (ninguna pregunta con puntaje) se sigue publicando y reparte el total en partes iguales.
+     */
+    private void validatePointsTotal() {
+        boolean anyPoints = questions.stream().anyMatch(q -> q.getPoints() != null);
+        if (!anyPoints) {
+            return;
+        }
+        if (questions.stream().anyMatch(q -> q.getPoints() == null)) {
+            throw new IllegalArgumentException("todas las preguntas deben tener puntaje");
+        }
+        BigDecimal total = questions.stream().map(Question::getPoints).reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (total.compareTo(TOTAL_SCORE) != 0) {
+            throw new IllegalArgumentException("los puntajes de las preguntas suman " + total.stripTrailingZeros().toPlainString()
+                    + " y deben sumar exactamente " + TOTAL_SCORE.toPlainString());
+        }
+    }
+
+    /** Puntaje efectivo de cada pregunta (por id): el configurado o, en evaluaciones antiguas, el reparto en partes iguales. */
+    public java.util.Map<UUID, BigDecimal> effectivePoints() {
+        java.util.Map<UUID, BigDecimal> result = new java.util.LinkedHashMap<>();
+        for (Question question : questions) {
+            BigDecimal points = question.getPoints() != null ? question.getPoints()
+                    : TOTAL_SCORE.divide(BigDecimal.valueOf(questions.size()), 4, java.math.RoundingMode.HALF_UP);
+            result.put(question.getId(), points);
+        }
+        return result;
     }
 
     public void close() {

@@ -8,5 +8,7 @@ public enum ApplicationErrorCode {
     FORBIDDEN,
     BUSINESS_RULE_VIOLATION,
     CONFLICT,
+    /** El servicio existe pero el pago de la institución no está al día (HTTP 402). */
+    PAYMENT_REQUIRED,
     UNEXPECTED
 }

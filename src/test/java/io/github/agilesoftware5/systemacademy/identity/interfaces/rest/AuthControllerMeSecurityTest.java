@@ -128,6 +128,30 @@ class AuthControllerMeSecurityTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    /** BE-07: una sesión vencida responde 401 con el cuerpo estándar, para que el frontend vuelva al login. */
+    @Test
+    void expiredTokenIs401WithTheStandardBody() throws Exception {
+        var expiredIssuer = new JwtService(new io.github.agilesoftware5.systemacademy.identity.infrastructure.security.JwtProperties(
+                "test-only-secret-with-at-least-32-characters", -5));
+        var expired = expiredIssuer.generate(user.getId().toString(), "TEACHER");
+
+        mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + expired))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    /** BE-08b: las métricas operativas solo las ve un administrador. */
+    @Test
+    void actuatorMetricsAreForAdministratorsOnly() throws Exception {
+        var teacherToken = bearer();
+        var adminToken = "Bearer " + jwtService.generate(user.getId().toString(), "ADMIN");
+
+        mvc.perform(get("/actuator/metrics")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/actuator/metrics").header("Authorization", teacherToken)).andExpect(status().isForbidden());
+        // El administrador pasa la seguridad: sin el actuator en este slice solo falta el recurso (404), no el permiso.
+        mvc.perform(get("/actuator/metrics").header("Authorization", adminToken)).andExpect(status().isNotFound());
+    }
+
     @Test
     void validTokenOfAnInactiveOrMissingUserIs401() throws Exception {
         when(userQueryService.handle(any(GetCurrentUserQuery.class))).thenReturn(Optional.empty());

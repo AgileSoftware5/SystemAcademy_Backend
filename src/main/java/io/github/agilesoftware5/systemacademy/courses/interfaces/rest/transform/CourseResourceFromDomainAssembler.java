@@ -18,7 +18,9 @@ public final class CourseResourceFromDomainAssembler {
                 course.getEnrollmentCode(),
                 course.getStatus().name(),
                 course.getCreatedAt(),
-                course.getUpdatedAt()
+                course.getUpdatedAt(),
+                course.getInstitutionId(),
+                course.getSubject() == null ? null : course.getSubject().label()
         );
     }
 }

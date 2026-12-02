@@ -9,6 +9,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import io.github.agilesoftware5.systemacademy.courses.domain.model.valueobjects.Subject;
 import java.util.UUID;
 
 @Entity
@@ -40,12 +41,22 @@ public class CourseEntity extends AuditableEntity {
     @Column(nullable = false, length = 20)
     private CourseStatus status;
 
+    @Column(name = "institution_id")
+    private UUID institutionId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 30)
+    private Subject subject;
+
     protected CourseEntity() {
         // requerido por JPA
     }
 
     public CourseEntity(UUID id, UUID instructorId, UUID createdBy, String code, String name,
-                         String description, String enrollmentCode, CourseStatus status) {
+                         String description, String enrollmentCode, CourseStatus status,
+                         UUID institutionId, Subject subject) {
+        this.institutionId = institutionId;
+        this.subject = subject;
         this.id = id;
         this.instructorId = instructorId;
         this.createdBy = createdBy;
@@ -86,5 +97,13 @@ public class CourseEntity extends AuditableEntity {
 
     public CourseStatus getStatus() {
         return status;
+    }
+
+    public UUID getInstitutionId() {
+        return institutionId;
+    }
+
+    public Subject getSubject() {
+        return subject;
     }
 }

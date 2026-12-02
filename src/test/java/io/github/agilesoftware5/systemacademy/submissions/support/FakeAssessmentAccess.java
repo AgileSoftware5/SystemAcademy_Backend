@@ -14,6 +14,8 @@ public class FakeAssessmentAccess implements AssessmentAccessProvider {
     public boolean open = true;
     public boolean enrolled = true;
     public final Set<UUID> questionIds = new HashSet<>();
+    public boolean published = true;
+    public final java.util.List<io.github.agilesoftware5.systemacademy.submissions.domain.model.valueobjects.PaperExam.QuestionRef> refs = new java.util.ArrayList<>();
 
     public FakeAssessmentAccess(UUID teacherId) {
         this.teacherId = teacherId;
@@ -42,5 +44,15 @@ public class FakeAssessmentAccess implements AssessmentAccessProvider {
     @Override
     public boolean hasQuestion(UUID assessmentId, UUID questionId) {
         return questionIds.contains(questionId);
+    }
+
+    @Override
+    public boolean isPublishedOrClosed(UUID assessmentId) {
+        return published;
+    }
+
+    @Override
+    public java.util.List<io.github.agilesoftware5.systemacademy.submissions.domain.model.valueobjects.PaperExam.QuestionRef> questionRefs(UUID assessmentId) {
+        return refs;
     }
 }
