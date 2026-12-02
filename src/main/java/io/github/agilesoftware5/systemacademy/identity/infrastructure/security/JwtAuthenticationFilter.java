@@ -39,14 +39,18 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith(BEARER_PREFIX)) {
             try {
                 var claims = jwtService.parse(header.substring(BEARER_PREFIX.length()));
+                if (JwtService.isMfaChallenge(claims)) {
+                    throw new IllegalStateException("un desafío de segundo factor no es una sesión");
+                }
                 String tokenId = claims.getId();
                 if (tokenId != null && revokedTokenRepository.isRevoked(tokenId)) {
                     // sesión cerrada: la firma sigue siendo válida pero el token ya no se acepta.
                     throw new IllegalStateException("token revocado");
                 }
                 String userId = claims.getSubject();
-                if (!userRepository.isActive(java.util.UUID.fromString(userId))) {
-                    throw new IllegalStateException("cuenta suspendida o inexistente");
+                var session = userRepository.findSessionState(java.util.UUID.fromString(userId));
+                if (session.isEmpty() || !session.get().accepts(claims.getIssuedAt().toInstant())) {
+                    throw new IllegalStateException("cuenta suspendida, inexistente o con la contraseña cambiada después de iniciar sesión");
                 }
                 String role = claims.get("role", String.class);
                 var authorities = List.of(new SimpleGrantedAuthority("ROLE_" + role));

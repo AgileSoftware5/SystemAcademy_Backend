@@ -8,6 +8,7 @@ import io.github.agilesoftware5.systemacademy.institutions.application.queryserv
 import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.AssignTeacherResource;
 import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.CourseStudentResource;
 import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.CreateInstitutionCourseResource;
+import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.ChangeMemberStatusResource;
 import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.CreateMemberResource;
 import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.EnrollStudentsResource;
 import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.InstitutionCourseResource;
@@ -23,6 +24,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -87,12 +89,36 @@ public class InstitutionPortalController {
     @Operation(summary = "Crea la cuenta de un docente o un alumno de la institución", description = "El alumno recibe un código de alumno (se genera si no se envía).")
     public ResponseEntity<?> createMember(@Valid @RequestBody CreateMemberResource r, Authentication authentication) {
         var result = commands.createMember(AuthenticatedUser.id(authentication),
-                new InstitutionCommandService.NewMember(r.fullName(), r.email(), r.password(), r.role(), r.studentCode()));
+                new InstitutionCommandService.NewMember(r.fullName(), r.email(), r.role(), r.studentCode()));
         if (result.isFailure()) {
             return ApplicationErrorHttpMapper.toResponse(result.getError());
         }
         var m = result.getValue();
         return ResponseEntity.status(201).body(new MemberResource(m.userId(), m.fullName(), m.email(), m.role(), m.status(), m.studentCode()));
+    }
+
+    @PostMapping("/users/{id}/resend-activation")
+    @Operation(summary = "Reenvía el correo de activación a un miembro que aún no definió su contraseña")
+    public ResponseEntity<?> resendActivation(@PathVariable UUID id, Authentication authentication) {
+        var result = commands.resendMemberActivation(AuthenticatedUser.id(authentication), id);
+        if (result.isFailure()) {
+            return ApplicationErrorHttpMapper.toResponse(result.getError());
+        }
+        return ResponseEntity.ok(toResource(result.getValue()));
+    }
+
+    @PatchMapping("/users/{id}/status")
+    @Operation(summary = "Suspende o reactiva a un docente o alumno de la institución", description = "status: ACTIVE o SUSPENDED. Una cuenta suspendida deja de poder usar su sesión.")
+    public ResponseEntity<?> changeMemberStatus(@PathVariable UUID id, @Valid @RequestBody ChangeMemberStatusResource r, Authentication authentication) {
+        var result = commands.changeMemberStatus(AuthenticatedUser.id(authentication), id, r.status());
+        if (result.isFailure()) {
+            return ApplicationErrorHttpMapper.toResponse(result.getError());
+        }
+        return ResponseEntity.ok(toResource(result.getValue()));
+    }
+
+    private static MemberResource toResource(io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.MemberView m) {
+        return new MemberResource(m.userId(), m.fullName(), m.email(), m.role(), m.status(), m.studentCode());
     }
 
     @GetMapping("/users")

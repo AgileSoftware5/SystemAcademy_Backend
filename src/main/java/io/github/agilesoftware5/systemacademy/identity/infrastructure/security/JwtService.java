@@ -35,6 +35,25 @@ public class JwtService {
                 .compact();
     }
 
+    static final String MFA_CHALLENGE_CLAIM = "mfa_challenge";
+
+    /** Desafío de segundo factor: demuestra que la contraseña fue correcta, vence pronto y no sirve como sesión. */
+    public String generateMfaChallenge(String subject, long validityMinutes) {
+        Instant now = Instant.now();
+        return Jwts.builder()
+                .id(UUID.randomUUID().toString())
+                .subject(subject)
+                .claim(MFA_CHALLENGE_CLAIM, true)
+                .issuedAt(Date.from(now))
+                .expiration(Date.from(now.plus(validityMinutes, ChronoUnit.MINUTES)))
+                .signWith(signingKey)
+                .compact();
+    }
+
+    public static boolean isMfaChallenge(Claims claims) {
+        return claims.get(MFA_CHALLENGE_CLAIM) != null;
+    }
+
     public Claims parse(String token) {
         return Jwts.parser()
                 .verifyWith(signingKey)

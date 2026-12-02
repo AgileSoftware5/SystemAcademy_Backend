@@ -3,6 +3,7 @@ package io.github.agilesoftware5.systemacademy.identity.infrastructure.persisten
 import io.github.agilesoftware5.systemacademy.identity.domain.model.aggregates.User;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.Email;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.Role;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.SessionState;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.UserStatus;
 import io.github.agilesoftware5.systemacademy.identity.domain.repositories.UserRepository;
 import io.github.agilesoftware5.systemacademy.identity.infrastructure.persistence.assemblers.UserAssembler;
@@ -29,7 +30,7 @@ public class UserRepositoryAdapter implements UserRepository {
 
     @Override
     public User save(User user) {
-        var saved = jpaRepository.save(UserAssembler.toEntity(user));
+        var saved = jpaRepository.saveAndFlush(UserAssembler.toEntity(user));
         return UserAssembler.toDomain(saved);
     }
 
@@ -61,6 +62,12 @@ public class UserRepositoryAdapter implements UserRepository {
     @Override
     public boolean isActive(UUID id) {
         return jpaRepository.existsByIdAndStatus(id, UserStatus.ACTIVE);
+    }
+
+    @Override
+    public Optional<SessionState> findSessionState(UUID id) {
+        return jpaRepository.findSessionProjection(id)
+                .map(p -> new SessionState(p.getStatus() == UserStatus.ACTIVE, p.getPasswordChangedAt()));
     }
 
     @Override

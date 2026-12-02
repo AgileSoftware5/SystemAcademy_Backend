@@ -8,7 +8,7 @@ public final class CurrentUserResourceFromDomainAssembler {
     private CurrentUserResourceFromDomainAssembler() {
     }
 
-    public static CurrentUserResource toResource(User user) {
-        return new CurrentUserResource(user.getId(), user.getEmail().value(), user.getFullName(), user.getRole().name());
+    public static CurrentUserResource toResource(User user, boolean mfaEnabled) {
+        return new CurrentUserResource(user.getId(), user.getEmail().value(), user.getFullName(), user.getRole().name(), mfaEnabled);
     }
 }

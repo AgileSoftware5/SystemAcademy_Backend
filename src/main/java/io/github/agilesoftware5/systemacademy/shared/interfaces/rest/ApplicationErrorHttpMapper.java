@@ -20,6 +20,7 @@ public final class ApplicationErrorHttpMapper {
             case BUSINESS_RULE_VIOLATION -> HttpStatus.UNPROCESSABLE_CONTENT;
             case CONFLICT -> HttpStatus.CONFLICT;
             case PAYMENT_REQUIRED -> HttpStatus.PAYMENT_REQUIRED;
+            case TOO_MANY_REQUESTS -> HttpStatus.TOO_MANY_REQUESTS;
             case UNEXPECTED -> HttpStatus.INTERNAL_SERVER_ERROR;
         };
         return ResponseEntity.status(status).body(new ErrorResource(error.code().name(), error.message()));

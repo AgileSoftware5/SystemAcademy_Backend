@@ -1,0 +1,15 @@
+criteria.
+
+Cambió la seguridad de tu cuenta
+
+Hola {{fullName}},
+
+{{changeText}}
+
+Fecha del cambio: {{changedAt}}.
+
+Si no fuiste tú, cambia tu contraseña ahora:
+
+Proteger mi cuenta {{recoverUrl}}
+
+Mensaje automático de la plataforma educativa Criteria.

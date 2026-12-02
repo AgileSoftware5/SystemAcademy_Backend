@@ -1,0 +1,15 @@
+criteria.
+
+No pudimos validar tu institución
+
+Hola {{fullName}},
+
+Revisamos el registro de {{institutionName}} y por ahora no pudimos validarlo.
+
+Motivo: {{reason}}
+
+Esto no es definitivo: si corriges lo indicado o necesitas aclarar algo, podemos revisar tu solicitud de nuevo.
+
+{{supportLine}}
+
+Mensaje automático de la plataforma educativa Criteria.

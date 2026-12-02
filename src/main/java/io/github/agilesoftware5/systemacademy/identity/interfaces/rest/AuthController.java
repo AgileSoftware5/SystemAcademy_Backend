@@ -19,6 +19,15 @@ import io.github.agilesoftware5.systemacademy.identity.interfaces.rest.transform
 import io.github.agilesoftware5.systemacademy.identity.interfaces.rest.transform.LoginCommandFromResourceAssembler;
 import io.github.agilesoftware5.systemacademy.shared.interfaces.rest.ApplicationErrorHttpMapper;
 import jakarta.validation.Valid;
+import io.github.agilesoftware5.systemacademy.identity.application.commandservices.VerifyMfaLoginCommandService;
+import io.github.agilesoftware5.systemacademy.identity.application.queryservices.MfaQueryService;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.commands.VerifyMfaLoginCommand;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.LoginOutcome;
+import io.github.agilesoftware5.systemacademy.identity.interfaces.rest.resources.MfaRequiredResource;
+import io.github.agilesoftware5.systemacademy.identity.interfaces.rest.resources.VerifyMfaLoginResource;
+import io.github.agilesoftware5.systemacademy.shared.application.ratelimit.RateLimiter;
+import io.github.agilesoftware5.systemacademy.shared.interfaces.rest.ClientIp;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,12 +42,21 @@ public class AuthController {
     private final LoginCommandService loginCommandService;
     private final UserQueryService userQueryService;
     private final LogoutCommandService logoutCommandService;
+    private final VerifyMfaLoginCommandService verifyMfaLoginCommandService;
+    private final MfaQueryService mfaQueryService;
+    private final RateLimiter rateLimiter;
 
     public AuthController(
             LoginCommandService loginCommandService,
             UserQueryService userQueryService,
-            LogoutCommandService logoutCommandService
+            LogoutCommandService logoutCommandService,
+            VerifyMfaLoginCommandService verifyMfaLoginCommandService,
+            MfaQueryService mfaQueryService,
+            RateLimiter rateLimiter
     ) {
+        this.verifyMfaLoginCommandService = verifyMfaLoginCommandService;
+        this.mfaQueryService = mfaQueryService;
+        this.rateLimiter = rateLimiter;
         this.loginCommandService = loginCommandService;
         this.userQueryService = userQueryService;
         this.logoutCommandService = logoutCommandService;
@@ -50,8 +68,22 @@ public class AuthController {
         if (result.isFailure()) {
             return ApplicationErrorHttpMapper.toResponse(result.getError());
         }
-        AuthenticatedSessionResource body = AuthenticatedSessionResourceFromDomainAssembler.toResource(result.getValue());
-        return ResponseEntity.ok(body);
+        return switch (result.getValue()) {
+            case LoginOutcome.Authenticated authenticated -> ResponseEntity.ok(AuthenticatedSessionResourceFromDomainAssembler.toResource(authenticated.session()));
+            case LoginOutcome.MfaRequired required -> ResponseEntity.ok(new MfaRequiredResource(true, required.challengeToken()));
+        };
+    }
+
+    @PostMapping("/login/mfa")
+    public ResponseEntity<?> verifyMfa(@Valid @RequestBody VerifyMfaLoginResource resource, HttpServletRequest request) {
+        if (!rateLimiter.tryAcquire("login-mfa:" + ClientIp.of(request), 20, java.time.Duration.ofMinutes(10))) {
+            return ApplicationErrorHttpMapper.toResponse(ApplicationError.tooManyRequests("demasiados intentos, espera unos minutos"));
+        }
+        var result = verifyMfaLoginCommandService.handle(new VerifyMfaLoginCommand(resource.challengeToken(), resource.code()));
+        if (result.isFailure()) {
+            return ApplicationErrorHttpMapper.toResponse(result.getError());
+        }
+        return ResponseEntity.ok(AuthenticatedSessionResourceFromDomainAssembler.toResource(result.getValue()));
     }
 
     @GetMapping("/me")
@@ -63,7 +95,7 @@ public class AuthController {
         if (user.isEmpty()) {
             return ApplicationErrorHttpMapper.toResponse(ApplicationError.unauthorized("la sesión no es válida"));
         }
-        return ResponseEntity.ok(CurrentUserResourceFromDomainAssembler.toResource(user.get()));
+        return ResponseEntity.ok(CurrentUserResourceFromDomainAssembler.toResource(user.get(), mfaQueryService.status(user.get().getId()).enabled()));
     }
 
     /** Invalida el token con el que se hace la petición; requiere estar autenticado. */

@@ -3,6 +3,7 @@ package io.github.agilesoftware5.systemacademy.identity.domain.repositories;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.aggregates.User;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.Email;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.Role;
+import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.SessionState;
 import io.github.agilesoftware5.systemacademy.identity.domain.model.valueobjects.UserStatus;
 
 import io.github.agilesoftware5.systemacademy.identity.domain.model.queries.UserSearchCriteria;
@@ -28,6 +29,8 @@ public interface UserRepository {
     List<User> findAll();
 
     boolean isActive(UUID id);
+
+    Optional<SessionState> findSessionState(UUID id);
 
     PageResult<User> search(UserSearchCriteria criteria, int page, int size);
 

@@ -3,6 +3,8 @@ package io.github.agilesoftware5.systemacademy.institutions.interfaces.rest;
 import io.github.agilesoftware5.systemacademy.institutions.application.commandservices.InstitutionCommandService;
 import io.github.agilesoftware5.systemacademy.institutions.application.queryservices.InstitutionQueryService;
 import io.github.agilesoftware5.systemacademy.institutions.domain.model.valueobjects.InstitutionStatus;
+import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.InstitutionDetailResource;
+import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.MemberResource;
 import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.RejectInstitutionResource;
 import io.github.agilesoftware5.systemacademy.institutions.interfaces.rest.resources.InstitutionResources.ValidateInstitutionResource;
 import io.github.agilesoftware5.systemacademy.shared.application.audit.AuditEntry;
@@ -53,6 +55,21 @@ public class AdminInstitutionController {
             }
         }
         return ResponseEntity.ok(queries.list(filter).stream().map(i -> InstitutionResourceAssembler.toResource(i, queries)).toList());
+    }
+
+    @GetMapping("/{id}")
+    @Operation(summary = "Detalle de una institución con sus docentes y alumnos", description = "Solo ADMIN. Sirve para revisar la institución y, como último recurso, suspender una cuenta.")
+    public ResponseEntity<?> detail(@PathVariable UUID id) {
+        var result = queries.detail(id);
+        if (result.isFailure()) {
+            return ApplicationErrorHttpMapper.toResponse(result.getError());
+        }
+        var members = result.getValue().members();
+        return ResponseEntity.ok(new InstitutionDetailResource(
+                InstitutionResourceAssembler.toResource(result.getValue().institution(), queries),
+                members.stream().map(m -> new MemberResource(m.userId(), m.fullName(), m.email(), m.role(), m.status(), m.studentCode())).toList(),
+                members.stream().filter(m -> "TEACHER".equals(m.role())).count(),
+                members.stream().filter(m -> "STUDENT".equals(m.role())).count()));
     }
 
     @PostMapping("/{id}/validate")
