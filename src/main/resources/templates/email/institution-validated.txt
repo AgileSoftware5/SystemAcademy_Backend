@@ -1,15 +1,10 @@
-criteria.
-
 Tu institución fue validada
 
-Hola {{fullName}},
-
-Validamos {{institutionName}}. Ya puedes entrar a Criteria, crear las cuentas de tus docentes y alumnos y organizar tus cursos.
-
-Para habilitar la calificación con inteligencia artificial, completa el plan y pago desde tu panel.
+Hola {{fullName}}. {{institutionName}} ya puede usar Criteria: crea cuentas, organiza cursos y activa la calificación con IA desde tu panel.
 
 Entrar a Criteria {{loginUrl}}
 
 {{supportLine}}
 
-Mensaje automático de la plataforma educativa Criteria.
+Criteria · Plataforma educativa
+Mensaje automático.

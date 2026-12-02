@@ -57,7 +57,7 @@ class EventHandlersTest {
         assertThat(command.recipient()).isEqualTo("ana@colegio.edu");
         assertThat(command.idempotencyKey()).isEqualTo("activate/" + tokenId);
         assertThat(command.variables()).containsEntry("fullName", "Ana Pérez")
-                .containsEntry("intro", "Colegio San Martín creó una cuenta para ti en Criteria.")
+                .containsEntry("intro", "Colegio San Martín te creó una cuenta en Criteria.")
                 .containsEntry("actionUrl", "https://criteria.angelanampa.dev/activate?token=abc-DEF_123")
                 .containsEntry("validity", "7 días");
     }
@@ -66,7 +66,7 @@ class EventHandlersTest {
     void withoutAnInviterTheIntroIsGeneric() {
         invited.on(new UserInvitedEvent(UUID.randomUUID(), UUID.randomUUID(), "ana@colegio.edu", "Ana", null, "t", NOW.plusSeconds(3600)));
 
-        assertThat(sent.get(0).variables()).containsEntry("intro", "Se creó una cuenta para ti en Criteria.");
+        assertThat(sent.get(0).variables()).containsEntry("intro", "Te creamos una cuenta en Criteria.");
     }
 
     @Test

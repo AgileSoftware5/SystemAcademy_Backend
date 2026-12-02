@@ -1,23 +1,19 @@
-import { Button, Link, Text } from "react-email";
-import { Layout, styles } from "./_components/Layout";
+import { Button, Text } from "react-email";
+import { Layout, LinkBox, styles } from "./_components/Layout";
 
 export default function ActivateAccount() {
   return (
-    <Layout preview="Crea tu contraseña para empezar a usar Criteria">
+    <Layout preview="Crea tu contraseña para empezar" badge="mail">
       <Text style={styles.heading}>Activa tu cuenta</Text>
-      <Text style={styles.paragraph}>Hola {"{{fullName}}"},</Text>
-      <Text style={styles.paragraph}>{"{{intro}}"} Para empezar, crea tu contraseña.</Text>
+      <Text style={styles.paragraph}>
+        Hola {"{{fullName}}"}. {"{{intro}}"} Crea tu contraseña para entrar.
+      </Text>
       <Button href="{{actionUrl}}" style={styles.button}>
         Crear mi contraseña
       </Button>
-      <Text style={styles.small}>
-        El enlace es personal y vence en {"{{validity}}"}. Si el botón no funciona, copia esta dirección en tu navegador:
-        <br />
-        <Link href="{{actionUrl}}" style={styles.link}>
-          {"{{actionUrl}}"}
-        </Link>
-      </Text>
-      <Text style={styles.small}>Si no esperabas este correo, puedes ignorarlo: nadie podrá entrar sin tu contraseña.</Text>
+      <Text style={styles.small}>El enlace es solo para ti y vence en {"{{validity}}"}.</Text>
+      <LinkBox href="{{actionUrl}}" />
+      <Text style={styles.small}>¿No esperabas este correo? Ignóralo.</Text>
     </Layout>
   );
 }
